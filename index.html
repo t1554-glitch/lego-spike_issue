@@ -1,0 +1,1428 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPIKE Prime 45678 差速馬達轉動模擬器</title>
+  <style>
+    :root {
+      --bg: #f3f6fb;
+      --card: #ffffff;
+      --card-muted: #f8fafd;
+      --border: #dce4f0;
+      --text: #162032;
+      --muted: #5a6a85;
+      --spike-blue: #0077d4;
+      --spike-blue-dark: #0058a3;
+      --spike-cyan: #00a8c6;
+      --spike-magenta: #df2b7d;
+      --spike-magenta-bg: #fdf1f6;
+      --spike-yellow: #f4b400;
+      --green: #129a5f;
+      --green-bg: #ebf9f2;
+      --red: #d93848;
+      --red-bg: #fdf0f1;
+      --shadow: 0 10px 28px rgba(15, 35, 70, 0.08);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(120deg, #0b5ed7 0%, #00a8c6 100%);
+      color: #fff;
+      padding: 18px 24px;
+      box-shadow: 0 4px 16px rgba(0, 90, 170, 0.18);
+    }
+
+    .header-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    header h1 {
+      font-size: 1.32rem;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge-hub {
+      background: rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    header p {
+      font-size: 0.88rem;
+      opacity: 0.92;
+    }
+
+    main {
+      max-width: 1240px;
+      margin: 20px auto 32px;
+      padding: 0 16px;
+      display: grid;
+      grid-template-columns: minmax(340px, 1.35fr) minmax(320px, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .canvas-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .mode-pills {
+      display: inline-flex;
+      background: #e9eff8;
+      padding: 3px;
+      border-radius: 10px;
+      gap: 2px;
+    }
+
+    .mode-pills button {
+      border: none;
+      background: transparent;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .mode-pills button.active {
+      background: #fff;
+      color: var(--spike-blue-dark);
+      box-shadow: 0 2px 6px rgba(0, 40, 100, 0.1);
+    }
+
+    .canvas-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-sm {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 5px 11px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s;
+    }
+
+    .btn-sm:hover { background: #f0f5fc; border-color: #b7c8e2; }
+    .btn-sm.primary { background: var(--spike-blue); border-color: var(--spike-blue); color: #fff; }
+    .btn-sm.primary:hover { background: var(--spike-blue-dark); }
+    .btn-sm.active-toggle { background: #1e293b; border-color: #1e293b; color: #fff; }
+
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      min-height: 360px;
+      background: #f9fbfe;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .canvas-overlay-stat {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .stat-chip {
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stat-chip .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--spike-cyan);
+    }
+
+    .motion-banner {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--card-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .motion-label {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--spike-blue-dark);
+    }
+
+    .motion-meta {
+      font-size: 0.83rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    /* Right control panel */
+    .panel {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .section-title {
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .input-mode-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .input-mode-btn {
+      border: 2px solid var(--border);
+      background: #fff;
+      border-radius: 12px;
+      padding: 9px 10px;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .input-mode-btn strong {
+      display: block;
+      font-size: 0.88rem;
+      color: var(--text);
+    }
+
+    .input-mode-btn span {
+      display: block;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .input-mode-btn.active-magenta {
+      border-color: var(--spike-magenta);
+      background: var(--spike-magenta-bg);
+    }
+    .input-mode-btn.active-magenta strong { color: #ad185b; }
+
+    .input-mode-btn.active-blue {
+      border-color: var(--spike-blue);
+      background: #eef6ff;
+    }
+    .input-mode-btn.active-blue strong { color: var(--spike-blue-dark); }
+
+    .slider-box {
+      background: var(--card-muted);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .motor-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .motor-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .motor-name {
+      font-size: 0.9rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .port-tag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      color: #fff;
+      font-size: 0.82rem;
+      font-weight: 800;
+    }
+    .port-a { background: #0077d4; }
+    .port-b { background: #df2b7d; }
+
+    .num-input-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    input[type="number"] {
+      width: 72px;
+      padding: 5px 8px;
+      border: 1.5px solid #cbd6e6;
+      border-radius: 8px;
+      font-size: 0.94rem;
+      font-weight: 800;
+      text-align: center;
+      color: var(--text);
+      background: #fff;
+    }
+    input[type="number"]:focus {
+      outline: none;
+      border-color: var(--spike-blue);
+      box-shadow: 0 0 0 3px rgba(0, 119, 212, 0.14);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--spike-blue);
+      cursor: pointer;
+    }
+    .range-magenta { accent-color: var(--spike-magenta); }
+
+    .motor-sub {
+      font-size: 0.76rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .quick-speed {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .quick-speed input[type="range"] { flex: 1; }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
+
+    .preset-btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.14s ease;
+    }
+    .preset-btn:hover {
+      background: #f0f6ff;
+      border-color: #9ec0ea;
+      transform: translateY(-1px);
+    }
+    .preset-btn small {
+      display: block;
+      font-weight: 600;
+      color: var(--muted);
+      font-size: 0.72rem;
+    }
+
+    /* Live Block Code Comparison Box */
+    .blocks-box {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      background: #fcfdff;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .block-pill {
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
+    }
+    .block-magenta { background: #e83e8c; }
+    .block-blue { background: #1e88e5; }
+
+    .block-val {
+      background: #fff;
+      color: #162032;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 800;
+      font-size: 0.82rem;
+    }
+
+    .wiring-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: #fff9e6;
+      border: 1px solid #f2dc9b;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      color: #5c4609;
+    }
+    .wiring-row select {
+      margin-top: 2px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid #e0c36d;
+      background: #fff;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+
+    .legend-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.77rem;
+      color: var(--muted);
+      padding: 0 2px;
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div>
+        <h1>SPIKE Prime 差速馬達轉動模擬器 <span class="badge-hub">45678 / E–C–D–F</span></h1>
+        <p>輸入兩側馬達數值，即時觀察原地旋轉、畫弧過彎與「B 輪乘 -1」原始功率換算</p>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Left: Interactive Canvas -->
+    <section class="card">
+      <div class="canvas-header">
+        <div class="mode-pills" role="tablist">
+          <button id="btnModeFixed" class="active" type="button">定點旋轉模式</button>
+          <button id="btnModeFree" type="button">真實軌跡模式</button>
+        </div>
+        <div class="canvas-actions">
+          <button id="btnToggleLine" class="btn-sm" type="button" style="display:none;">參考黑線：開</button>
+          <button id="btnPlayPause" class="btn-sm primary" type="button">暫停</button>
+          <button id="btnReset" class="btn-sm" type="button">歸零重置</button>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="simCanvas"></canvas>
+        <div class="canvas-overlay-stat">
+          <div class="stat-chip"><span class="dot"></span> 偏航角 (Yaw)：<span id="yawReadout">0°</span></div>
+          <div class="stat-chip"><span class="dot" style="background:#129a5f;"></span> 左輪前進：<span id="vlReadout">0%</span>　右輪前進：<span id="vrReadout">0%</span></div>
+        </div>
+      </div>
+
+      <div class="motion-banner">
+        <div class="motion-label" id="motionLabel">原地逆時針左轉</div>
+        <div class="motion-meta" id="motionMeta">淨前進力：0% ｜ 旋轉速率：快</div>
+      </div>
+    </section>
+
+    <!-- Right: Controls & Block Live Translator -->
+    <section class="card panel">
+      <!-- Input mode -->
+      <div>
+        <div class="section-title">輸入模式切換（對應程式積木）</div>
+        <div class="input-mode-group">
+          <button id="btnInputSub" class="input-mode-btn active-magenta" type="button">
+            <strong>馬達控制 副程式</strong>
+            <span>內建 B × (-1)，同向正值直走</span>
+          </button>
+          <button id="btnInputRaw" class="input-mode-btn" type="button">
+            <strong>藍色積木 原始功率</strong>
+            <span>直接輸出馬達正負功率（不乘 -1）</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Sliders -->
+      <div class="slider-box">
+        <div class="motor-row">
+          <div class="motor-row-top">
+            <div class="motor-name">
+              <span class="port-tag port-a">A</span>
+              <span id="labelA">motor_A（左輪）</span>
+            </div>
+            <div class="num-input-wrap">
+              <input id="numA" type="number" min="-100" max="100" step="1" value="-40" />
+              <strong>%</strong>
+            </div>
+          </div>
+          <input id="rangeA" type="range" min="-100" max="100" step="1" value="-40" />
+          <div class="motor-sub">
+            <span id="subLeftRole">實際角色：左輪</span>
+            <span id="subRawA">實體 A 馬達輸出：-40%</span>
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid #e3eaf4;" />
+
+        <div class="motor-row">
+          <div class="motor-row-top">
+            <div class="motor-name">
+              <span class="port-tag port-b">B</span>
+              <span id="labelB">motor_B（右輪）</span>
+            </div>
+            <div class="num-input-wrap">
+              <input id="numB" type="number" min="-100" max="100" step="1" value="40" />
+              <strong>%</strong>
+            </div>
+          </div>
+          <input id="rangeB" class="range-magenta" type="range" min="-100" max="100" step="1" value="40" />
+          <div class="motor-sub">
+            <span id="subRightRole">實際角色：右輪（× -1 反裝）</span>
+            <span id="subRawB">實體 B 馬達輸出：-40%</span>
+          </div>
+        </div>
+
+        <div class="quick-speed" style="padding-top:4px;">
+          <span>動畫播放倍率</span>
+          <input id="speedScale" type="range" min="0.2" max="2.0" step="0.1" value="1.0" />
+          <span id="speedScaleVal" style="width:36px;text-align:right;color:#162032;">1.0×</span>
+        </div>
+      </div>
+
+      <!-- Live SPIKE Block Equivalence -->
+      <div>
+        <div class="section-title">即時積木數值對照（可直接照抄回 SPIKE）</div>
+        <div class="blocks-box">
+          <div class="block-pill block-magenta">
+            <span>呼叫</span>
+            <span>馬達控制</span>
+            <span class="block-val" id="blkSubA">-40</span>
+            <span class="block-val" id="blkSubB">40</span>
+          </div>
+          <div class="block-pill block-blue">
+            <span>A 以</span>
+            <span class="block-val" id="blkRawA">-40</span>
+            <span>% 功率啟動</span>
+          </div>
+          <div class="block-pill block-blue">
+            <span>B 以</span>
+            <span class="block-val" id="blkRawB">-40</span>
+            <span>% 功率啟動</span>
+          </div>
+          <div style="font-size:0.75rem;color:#5a6a85;padding-left:2px;">
+            💡 小提醒：若要讓右輪「實際輸出 -5% 前進」，在<strong>馬達控制</strong>模式請填 <strong>5</strong>；在<strong>藍色積木</strong>模式則直接填 <strong>-5</strong>。
+          </div>
+        </div>
+      </div>
+
+      <!-- Presets -->
+      <div>
+        <div class="section-title">常見實戰動作快捷鍵</div>
+        <div class="preset-grid">
+          <button class="preset-btn" type="button" data-a="-40" data-b="40" data-mode="sub">
+            (-40, 40) 原地左轉
+            <small>E 壓線防爆救車</small>
+          </button>
+          <button class="preset-btn" type="button" data-a="40" data-b="-40" data-mode="sub">
+            (40, -40) 原地右轉
+            <small>F 壓線防爆救車</small>
+          </button>
+          <button class="preset-btn" type="button" data-a="10" data-b="40" data-mode="sub">
+            (10, 40) 左弧前進
+            <small>溫和往左拉回</small>
+          </button>
+          <button class="preset-btn" type="button" data-a="0" data-b="40" data-mode="sub">
+            (0, 40) 單輪左轉
+            <small>繞左輪軸心畫圈</small>
+          </button>
+          <button class="preset-btn" type="button" data-a="5" data-b="5" data-mode="sub">
+            (5, 5) 慢速直走
+            <small>驗證 B 輸出為 -5%</small>
+          </button>
+          <button class="preset-btn" type="button" data-a="50" data-b="50" data-mode="raw">
+            原始功率 (50, 50)
+            <small>未乘 -1 → 原地打轉！</small>
+          </button>
+          <button class="preset-btn" type="button" data-a="50" data-b="50" data-mode="sub">
+            (50, 50) 中速直走
+            <small>A=+50%, B=-50%</small>
+          </button>
+          <button class="preset-btn" type="button" data-a="0" data-b="0" data-mode="sub">
+            (0, 0) 停止
+            <small>雙輪功率歸零</small>
+          </button>
+        </div>
+      </div>
+
+      <!-- Hardware wiring selector -->
+      <div class="wiring-row">
+        <label for="wiringSelect"><strong>實體車體 A / B 馬達安裝對應：</strong></label>
+        <select id="wiringSelect">
+          <option value="AL_BR" selected>預設：A 在左輪（正值前進）、B 在右輪（負值前進）</option>
+          <option value="BL_AR">反裝／高階 PID 車：B 在左輪（負值前進）、A 在右輪（正值前進）</option>
+        </select>
+        <span style="font-size:0.74rem;opacity:0.9;">
+          註：若實際跑起來左右轉向剛好相反，切換此選項即可同步對應你的硬體。
+        </span>
+      </div>
+
+      <div class="legend-line">
+        <span class="legend-item"><span class="swatch" style="background:#129a5f;"></span>前進力量箭頭</span>
+        <span class="legend-item"><span class="swatch" style="background:#d93848;"></span>後退力量箭頭</span>
+        <span class="legend-item"><span class="swatch" style="background:#f4b400;"></span>E-C-D-F 顏色感測器</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('simCanvas');
+      const ctx = canvas.getContext('2d');
+
+      // DOM elements
+      const btnModeFixed = document.getElementById('btnModeFixed');
+      const btnModeFree = document.getElementById('btnModeFree');
+      const btnToggleLine = document.getElementById('btnToggleLine');
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      const btnReset = document.getElementById('btnReset');
+
+      const btnInputSub = document.getElementById('btnInputSub');
+      const btnInputRaw = document.getElementById('btnInputRaw');
+
+      const numA = document.getElementById('numA');
+      const numB = document.getElementById('numB');
+      const rangeA = document.getElementById('rangeA');
+      const rangeB = document.getElementById('rangeB');
+      const speedScaleEl = document.getElementById('speedScale');
+      const speedScaleVal = document.getElementById('speedScaleVal');
+      const wiringSelect = document.getElementById('wiringSelect');
+
+      const labelA = document.getElementById('labelA');
+      const labelB = document.getElementById('labelB');
+      const subLeftRole = document.getElementById('subLeftRole');
+      const subRightRole = document.getElementById('subRightRole');
+      const subRawA = document.getElementById('subRawA');
+      const subRawB = document.getElementById('subRawB');
+
+      const blkSubA = document.getElementById('blkSubA');
+      const blkSubB = document.getElementById('blkSubB');
+      const blkRawA = document.getElementById('blkRawA');
+      const blkRawB = document.getElementById('blkRawB');
+
+      const yawReadout = document.getElementById('yawReadout');
+      const vlReadout = document.getElementById('vlReadout');
+      const vrReadout = document.getElementById('vrReadout');
+      const motionLabel = document.getElementById('motionLabel');
+      const motionMeta = document.getElementById('motionMeta');
+
+      // Simulation state
+      let simMode = 'fixed';      // 'fixed' | 'free'
+      let inputMode = 'sub';      // 'sub' (馬達控制, B *= -1) | 'raw' (藍色原始功率)
+      let wiring = 'AL_BR';       // 'AL_BR' | 'BL_AR'
+      let showRefLine = true;
+      let playing = true;
+      let speedScale = 1.0;
+
+      // Current user inputs in active inputMode
+      let inA = -40;
+      let inB = 40;
+
+      // Robot pose in world coords (pixels relative to center)
+      let robotX = 0;
+      let robotY = 0;
+      let theta = 0;              // radians; 0 = facing UP, positive = clockwise (right)
+      let treadOffsetL = 0;
+      let treadOffsetR = 0;
+      let trail = [];
+
+      // Canvas sizing (HiDPI safe)
+      let viewW = 640;
+      let viewH = 480;
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewW = Math.max(300, rect.width);
+        viewH = Math.max(280, rect.height);
+        canvas.width = Math.round(viewW * dpr);
+        canvas.height = Math.round(viewH * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function normalizeYawDeg(rad) {
+        let deg = (rad * 180 / Math.PI) % 360;
+        if (deg >= 180) deg -= 360;
+        if (deg < -180) deg += 360;
+        return Math.round(deg);
+      }
+
+      function computeKinematics() {
+        let subA, subB, rawA, rawB;
+        if (inputMode === 'sub') {
+          subA = inA;
+          subB = inB;
+          rawA = subA;
+          rawB = -subB;
+        } else {
+          rawA = inA;
+          rawB = inB;
+          subA = rawA;
+          subB = -rawB;
+        }
+
+        // Map raw motor powers to physical Left / Right forward velocities
+        let vL, vR, leftPort, rightPort;
+        if (wiring === 'AL_BR') {
+          // A on Left (+forward), B on Right (-forward)
+          vL = rawA;
+          vR = -rawB;
+          leftPort = 'A';
+          rightPort = 'B';
+        } else {
+          // B on Left (-forward), A on Right (+forward)
+          vL = -rawB;
+          vR = rawA;
+          leftPort = 'B';
+          rightPort = 'A';
+        }
+
+        return { subA, subB, rawA, rawB, vL, vR, leftPort, rightPort };
+      }
+
+      function formatZero(n) {
+        return Object.is(n, -0) ? 0 : n;
+      }
+
+      function describeMotion(vL, vR) {
+        const net = (vL + vR) / 2;
+        const diff = vL - vR; // > 0 turns right (CW), < 0 turns left (CCW)
+        const absDiff = Math.abs(diff);
+        const absNet = Math.abs(net);
+
+        let title = '靜止停止';
+        if (absNet < 0.5 && absDiff < 0.5) {
+          title = '靜止停止';
+        } else if (absDiff < 0.5) {
+          title = net > 0 ? '筆直前進' : '筆直後退';
+        } else if (absNet < 0.5) {
+          title = diff < 0 ? '原地逆時針左轉（坦克調頭）' : '原地順時針右轉（坦克調頭）';
+        } else if (Math.abs(vL) < 0.5 && vR !== 0) {
+          title = vR > 0 ? '繞左輪定軸向左轉' : '繞左輪定軸向後倒右轉';
+        } else if (Math.abs(vR) < 0.5 && vL !== 0) {
+          title = vL > 0 ? '繞右輪定軸向右轉' : '繞右輪定軸向後倒左轉';
+        } else if (net > 0) {
+          title = diff < 0 ? '向左畫弧前進' : '向右畫弧前進';
+        } else {
+          title = diff < 0 ? '車頭偏左、倒車畫弧' : '車頭偏右、倒車畫弧';
+        }
+
+        let spinDesc = '無';
+        if (absDiff >= 120) spinDesc = '極快';
+        else if (absDiff >= 60) spinDesc = '快';
+        else if (absDiff >= 25) spinDesc = '中';
+        else if (absDiff >= 0.5) spinDesc = '慢';
+
+        return {
+          title,
+          meta: `淨前進力：${net > 0 ? '+' : ''}${Math.round(net)}% ｜ 轉向差速：${Math.round(absDiff)}%（${spinDesc}）`
+        };
+      }
+
+      function updateUI() {
+        const k = computeKinematics();
+        const isSub = inputMode === 'sub';
+
+        btnInputSub.className = 'input-mode-btn' + (isSub ? ' active-magenta' : '');
+        btnInputRaw.className = 'input-mode-btn' + (!isSub ? ' active-blue' : '');
+
+        if (wiring === 'AL_BR') {
+          labelA.textContent = isSub ? 'motor_A（左輪）' : 'A 馬達功率（左輪）';
+          labelB.textContent = isSub ? 'motor_B（右輪）' : 'B 馬達功率（右輪）';
+          subLeftRole.textContent = '實體角色：左輪（正值前進）';
+          subRightRole.textContent = isSub ? '實體角色：右輪（自動 × -1）' : '實體角色：右輪（負值前進）';
+        } else {
+          labelA.textContent = isSub ? 'motor_A（右輪）' : 'A 馬達功率（右輪）';
+          labelB.textContent = isSub ? 'motor_B（左輪）' : 'B 馬達功率（左輪）';
+          subLeftRole.textContent = '實體角色：右輪（正值前進）';
+          subRightRole.textContent = isSub ? '實體角色：左輪（自動 × -1）' : '實體角色：左輪（負值前進）';
+        }
+
+        subRawA.textContent = `實體 A 輸出：${formatZero(k.rawA)}%`;
+        subRawB.textContent = `實體 B 輸出：${formatZero(k.rawB)}%`;
+
+        blkSubA.textContent = formatZero(k.subA);
+        blkSubB.textContent = formatZero(k.subB);
+        blkRawA.textContent = formatZero(k.rawA);
+        blkRawB.textContent = formatZero(k.rawB);
+
+        vlReadout.textContent = `${formatZero(Math.round(k.vL))}%`;
+        vrReadout.textContent = `${formatZero(Math.round(k.vR))}%`;
+        yawReadout.textContent = `${normalizeYawDeg(theta)}°`;
+
+        const desc = describeMotion(k.vL, k.vR);
+        motionLabel.textContent = desc.title;
+        motionMeta.textContent = desc.meta;
+
+        if (document.activeElement !== numA) numA.value = inA;
+        rangeA.value = inA;
+        if (document.activeElement !== numB) numB.value = inB;
+        rangeB.value = inB;
+
+        btnToggleLine.style.display = simMode === 'free' ? 'inline-block' : 'none';
+        btnToggleLine.textContent = showRefLine ? '參考黑線：開' : '參考黑線：關';
+        btnToggleLine.className = 'btn-sm' + (showRefLine ? ' active-toggle' : '');
+      }
+
+      function setInputs(a, b, modeOverride) {
+        if (modeOverride) inputMode = modeOverride;
+        inA = clamp(Math.round(Number(a) || 0), -100, 100);
+        inB = clamp(Math.round(Number(b) || 0), -100, 100);
+        updateUI();
+      }
+
+      function switchInputMode(newMode) {
+        if (newMode === inputMode) return;
+        const k = computeKinematics();
+        inputMode = newMode;
+        if (newMode === 'sub') {
+          inA = k.subA;
+          inB = k.subB;
+        } else {
+          inA = k.rawA;
+          inB = k.rawB;
+        }
+        numA.value = inA;
+        numB.value = inB;
+        updateUI();
+      }
+
+      function resetPose() {
+        robotX = 0;
+        robotY = 0;
+        theta = 0;
+        trail = [];
+        updateUI();
+      }
+
+      // Wire controls
+      btnModeFixed.addEventListener('click', () => {
+        simMode = 'fixed';
+        btnModeFixed.classList.add('active');
+        btnModeFree.classList.remove('active');
+        resetPose();
+      });
+
+      btnModeFree.addEventListener('click', () => {
+        simMode = 'free';
+        btnModeFree.classList.add('active');
+        btnModeFixed.classList.remove('active');
+        resetPose();
+      });
+
+      btnToggleLine.addEventListener('click', () => {
+        showRefLine = !showRefLine;
+        updateUI();
+      });
+
+      btnPlayPause.addEventListener('click', () => {
+        playing = !playing;
+        btnPlayPause.textContent = playing ? '暫停' : '繼續';
+      });
+
+      btnReset.addEventListener('click', resetPose);
+
+      btnInputSub.addEventListener('click', () => switchInputMode('sub'));
+      btnInputRaw.addEventListener('click', () => switchInputMode('raw'));
+
+      function onInputAChange(e) {
+        if (e.target.value === '' || e.target.value === '-') return;
+        setInputs(e.target.value, inB);
+      }
+      function onInputBChange(e) {
+        if (e.target.value === '' || e.target.value === '-') return;
+        setInputs(inA, e.target.value);
+      }
+      numA.addEventListener('input', onInputAChange);
+      rangeA.addEventListener('input', onInputAChange);
+      numB.addEventListener('input', onInputBChange);
+      rangeB.addEventListener('input', onInputBChange);
+      numA.addEventListener('blur', () => { numA.value = inA; });
+      numB.addEventListener('blur', () => { numB.value = inB; });
+
+      speedScaleEl.addEventListener('input', (e) => {
+        speedScale = parseFloat(e.target.value);
+        speedScaleVal.textContent = `${speedScale.toFixed(1)}×`;
+      });
+
+      wiringSelect.addEventListener('change', (e) => {
+        wiring = e.target.value;
+        updateUI();
+      });
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const a = Number(btn.getAttribute('data-a'));
+          const b = Number(btn.getAttribute('data-b'));
+          const mode = btn.getAttribute('data-mode');
+          setInputs(a, b, mode);
+          numA.value = inA;
+          numB.value = inB;
+          if (simMode === 'free') {
+            robotX = 0; robotY = 0; theta = 0; trail = [];
+          }
+          playing = true;
+          btnPlayPause.textContent = '暫停';
+        });
+      });
+
+      // Drawing helpers
+      function drawGrid(cx, cy) {
+        ctx.fillStyle = '#f8fbff';
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        const step = 30;
+        ctx.strokeStyle = '#e6edf6';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = cx % step; x < viewW; x += step) {
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, viewH);
+        }
+        for (let y = cy % step; y < viewH; y += step) {
+          ctx.moveTo(0, y);
+          ctx.lineTo(viewW, y);
+        }
+        ctx.stroke();
+
+        // Crosshair axes at origin
+        ctx.strokeStyle = '#cbd7e8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx, 0); ctx.lineTo(cx, viewH);
+        ctx.moveTo(0, cy); ctx.lineTo(viewW, cy);
+        ctx.stroke();
+      }
+
+      function drawCompassRing(cx, cy) {
+        const r = Math.min(viewW, viewH) * 0.36;
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        ctx.strokeStyle = '#d3dfee';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Degree ticks
+        const labels = [
+          { angle: 0, text: '0° (前)' },
+          { angle: Math.PI / 2, text: '+90°' },
+          { angle: Math.PI, text: '180°' },
+          { angle: -Math.PI / 2, text: '-90°' }
+        ];
+        ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif';
+        ctx.fillStyle = '#7b8ba5';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        labels.forEach((l) => {
+          const lx = Math.sin(l.angle) * (r + 18);
+          const ly = -Math.cos(l.angle) * (r + 18);
+          ctx.fillText(l.text, lx, ly);
+        });
+
+        ctx.restore();
+      }
+
+      function drawReferenceLine(cx, cy) {
+        if (!showRefLine || simMode !== 'free') return;
+        ctx.save();
+        ctx.strokeStyle = '#222831';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx, 0);
+        ctx.lineTo(cx, viewH);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawTrail(cx, cy) {
+        if (simMode !== 'free' || trail.length < 2) return;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0, 119, 212, 0.55)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(cx + trail[0].x, cy + trail[0].y);
+        for (let i = 1; i < trail.length; i++) {
+          ctx.lineTo(cx + trail[i].x, cy + trail[i].y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      function drawWheel(x, y, w, h, treadOff, portLabel, portColor, vPct) {
+        ctx.save();
+        ctx.translate(x, y);
+
+        // Shadow
+        ctx.fillStyle = 'rgba(20, 40, 70, 0.14)';
+        roundRect(ctx, -w / 2 + 2, -h / 2 + 3, w, h, 7);
+        ctx.fill();
+
+        // Cyan tire body (SPIKE Prime wheel)
+        ctx.fillStyle = '#18a8c7';
+        ctx.strokeStyle = '#0d7b93';
+        ctx.lineWidth = 2;
+        roundRect(ctx, -w / 2, -h / 2, w, h, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        // Clipped moving treads
+        ctx.save();
+        roundRect(ctx, -w / 2 + 2, -h / 2 + 2, w - 4, h - 4, 5);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.lineWidth = 3;
+        const spacing = 12;
+        let off = treadOff % spacing;
+        if (off < 0) off += spacing;
+        for (let ty = -h / 2 - spacing + off; ty <= h / 2 + spacing; ty += spacing) {
+          ctx.beginPath();
+          ctx.moveTo(-w / 2, ty);
+          ctx.lineTo(w / 2, ty);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Port badge pill on outer side of wheel
+        const badgeX = x < 0 ? -w / 2 - 14 : w / 2 + 14;
+        ctx.fillStyle = portColor;
+        ctx.beginPath();
+        ctx.arc(badgeX, 0, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.save();
+        ctx.translate(badgeX, 0);
+        ctx.rotate(-theta); // Keep letter upright
+        ctx.fillStyle = '#fff';
+        ctx.font = '800 11px -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(portLabel, 0, 0.5);
+        ctx.restore();
+
+        // Force/Velocity vector arrow
+        if (Math.abs(vPct) >= 1) {
+          const forward = vPct > 0;
+          const len = 14 + (Math.abs(vPct) / 100) * 58;
+          const startY = forward ? -h / 2 - 4 : h / 2 + 4;
+          const endY = forward ? startY - len : startY + len;
+          const arrowColor = forward ? '#129a5f' : '#d93848';
+
+          ctx.strokeStyle = arrowColor;
+          ctx.fillStyle = arrowColor;
+          ctx.lineWidth = 4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(0, startY);
+          ctx.lineTo(0, endY);
+          ctx.stroke();
+
+          // Arrowhead
+          ctx.beginPath();
+          const dir = forward ? -1 : 1;
+          ctx.moveTo(0, endY + dir * 3);
+          ctx.lineTo(-7, endY - dir * 8);
+          ctx.lineTo(7, endY - dir * 8);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      function drawRotationArc(diff) {
+        if (Math.abs(diff) < 1) return;
+        const ccw = diff < 0; // diff = vL - vR; <0 is turning left (CCW)
+        const r = 122;
+        ctx.save();
+        ctx.strokeStyle = ccw ? 'rgba(223, 43, 125, 0.72)' : 'rgba(0, 119, 212, 0.72)';
+        ctx.fillStyle = ccw ? 'rgba(223, 43, 125, 0.85)' : 'rgba(0, 119, 212, 0.85)';
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+
+        const sweep = 0.25 + (Math.abs(diff) / 200) * 1.1;
+        const startA = -Math.PI / 2 - (ccw ? -sweep / 2 : sweep / 2);
+        const endA = -Math.PI / 2 + (ccw ? -sweep / 2 : sweep / 2);
+
+        ctx.beginPath();
+        ctx.arc(0, 0, r, startA, endA, ccw);
+        ctx.stroke();
+
+        // Arrowhead at endA
+        const ax = Math.cos(endA) * r;
+        const ay = Math.sin(endA) * r;
+        const tangentAngle = endA + (ccw ? -Math.PI / 2 : Math.PI / 2);
+        ctx.translate(ax, ay);
+        ctx.rotate(tangentAngle);
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        ctx.lineTo(-6, -5);
+        ctx.lineTo(-6, 5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function roundRect(c, x, y, w, h, r) {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.lineTo(x + w - r, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + r);
+        c.lineTo(x + w, y + h - r);
+        c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        c.lineTo(x + r, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - r);
+        c.lineTo(x, y + r);
+        c.quadraticCurveTo(x, y, x + r, y);
+        c.closePath();
+      }
+
+      function drawRobot(cx, cy, k) {
+        ctx.save();
+        ctx.translate(cx + robotX, cy + robotY);
+        ctx.rotate(theta);
+
+        // Front sensor mounting beam (in front of axle -> negative y)
+        ctx.fillStyle = '#0e95b8';
+        ctx.strokeStyle = '#0a6f8a';
+        ctx.lineWidth = 1.5;
+        roundRect(ctx, -64, -76, 128, 12, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        // Support arms connecting hub to sensor bar
+        ctx.fillStyle = '#f4b400';
+        roundRect(ctx, -28, -66, 8, 22, 3); ctx.fill();
+        roundRect(ctx, 20, -66, 8, 22, 3); ctx.fill();
+
+        // 4 Color sensors: Left -> Right = E - C - D - F
+        const sensors = [
+          { x: -50, name: 'E', outer: true },
+          { x: -17, name: 'C', outer: false },
+          { x: 17,  name: 'D', outer: false },
+          { x: 50,  name: 'F', outer: true }
+        ];
+        sensors.forEach((s) => {
+          ctx.fillStyle = '#202630';
+          ctx.strokeStyle = s.outer ? '#df2b7d' : '#0077d4';
+          ctx.lineWidth = 2;
+          roundRect(ctx, s.x - 10, -84, 20, 18, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          // White LED reflection dot
+          ctx.fillStyle = '#e7f8ff';
+          ctx.beginPath();
+          ctx.arc(s.x, -79, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Upright sensor label
+          ctx.save();
+          ctx.translate(s.x, -95);
+          ctx.rotate(-theta);
+          ctx.fillStyle = s.outer ? '#b81d62' : '#0058a3';
+          ctx.font = '800 11px -apple-system, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(s.name, 0, 0);
+          ctx.restore();
+        });
+
+        // Rear caster ball wheel (back of robot -> positive y)
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.arc(0, 48, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Axle bar
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(-52, -4, 104, 8);
+
+        // Hub shadow
+        ctx.fillStyle = 'rgba(18, 36, 68, 0.14)';
+        roundRect(ctx, -35, -49, 76, 98, 12);
+        ctx.fill();
+
+        // SPIKE Prime white Hub body
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#cbd6e6';
+        ctx.lineWidth = 2.5;
+        roundRect(ctx, -38, -52, 76, 96, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        // Yellow side accent plates
+        ctx.fillStyle = '#f4b400';
+        roundRect(ctx, -38, -32, 6, 56, 3); ctx.fill();
+        roundRect(ctx, 32, -32, 6, 56, 3); ctx.fill();
+
+        // 5x5 LED matrix (shows simple forward/turn indicator)
+        const matrixStartX = -18;
+        const matrixStartY = -36;
+        const step = 9;
+        const diff = k.vL - k.vR;
+        const net = (k.vL + k.vR) / 2;
+        const litSet = new Set();
+        if (Math.abs(net) < 0.5 && Math.abs(diff) < 0.5) {
+          litSet.add('2,2');
+        } else if (diff < -10 && Math.abs(net) < 15) {
+          // Turn left arrow
+          ['2,0','1,1','2,1','3,1','0,2','2,2','4,2','2,3','2,4'].forEach((p) => litSet.add(p));
+        } else if (diff > 10 && Math.abs(net) < 15) {
+          // Turn right arrow
+          ['2,0','1,1','2,1','3,1','0,2','2,2','4,2','2,3','2,4'].forEach((p) => litSet.add(p));
+        } else {
+          // Forward / backward chevron
+          if (net >= 0) ['2,0','1,1','2,1','3,1','2,2','2,3','2,4'].forEach((p) => litSet.add(p));
+          else ['2,0','2,1','2,2','1,3','2,3','3,3','2,4'].forEach((p) => litSet.add(p));
+        }
+
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 5; c++) {
+            const lit = litSet.has(`${c},${r}`);
+            ctx.fillStyle = lit ? (diff < -5 ? '#e83e8c' : '#ffcf24') : '#e7edf5';
+            if (Math.abs(diff) < 5 && net > 0 && lit) ctx.fillStyle = '#22c55e';
+            if (Math.abs(diff) < 5 && net < 0 && lit) ctx.fillStyle = '#ef4444';
+            roundRect(ctx, matrixStartX + c * step - 2.5, matrixStartY + r * step - 2.5, 5, 5, 1.5);
+            ctx.fill();
+          }
+        }
+
+        // Hub center button
+        ctx.fillStyle = '#f1f5f9';
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 26, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Front indicator triangle on Hub
+        ctx.fillStyle = '#0077d4';
+        ctx.beginPath();
+        ctx.moveTo(0, -49);
+        ctx.lineTo(-5, -42);
+        ctx.lineTo(5, -42);
+        ctx.closePath();
+        ctx.fill();
+
+        // Draw Left & Right Drive Wheels
+        const leftColor = k.leftPort === 'A' ? '#0077d4' : '#df2b7d';
+        const rightColor = k.rightPort === 'A' ? '#0077d4' : '#df2b7d';
+        drawWheel(-50, 0, 19, 54, treadOffsetL, k.leftPort, leftColor, k.vL);
+        drawWheel(50, 0, 19, 54, treadOffsetR, k.rightPort, rightColor, k.vR);
+
+        // Axle center pivot pin
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotational direction arc around hub
+        if (simMode === 'fixed') {
+          drawRotationArc(k.vL - k.vR);
+        }
+
+        ctx.restore();
+      }
+
+      // Animation loop
+      let lastTime = performance.now();
+      function tick(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        const k = computeKinematics();
+        const scale = playing ? speedScale : 0;
+
+        // Kinematic constants (visually intuitive scaling)
+        const wheelBasePx = 100;             // distance between left & right wheels
+        const maxSpeedPxPerSec = 140;        // velocity at 100% power
+        const vL_px = (k.vL / 100) * maxSpeedPxPerSec;
+        const vR_px = (k.vR / 100) * maxSpeedPxPerSec;
+
+        const omega = (vL_px - vR_px) / wheelBasePx; // rad/s; positive = CW (right)
+        const vForward = (vL_px + vR_px) / 2;
+
+        // Update tread animation (scrolling UP / -y when moving forward)
+        treadOffsetL -= vL_px * dt * scale * 0.85;
+        treadOffsetR -= vR_px * dt * scale * 0.85;
+
+        // Update pose
+        theta += omega * dt * scale;
+        if (simMode === 'free') {
+          robotX += Math.sin(theta) * vForward * dt * scale;
+          robotY += -Math.cos(theta) * vForward * dt * scale;
+
+          // Wrap smoothly around canvas boundaries so robot doesn't vanish
+          const marginX = viewW / 2 + 40;
+          const marginY = viewH / 2 + 40;
+          let wrapped = false;
+          if (robotX > marginX) { robotX = -marginX; wrapped = true; }
+          if (robotX < -marginX) { robotX = marginX; wrapped = true; }
+          if (robotY > marginY) { robotY = -marginY; wrapped = true; }
+          if (robotY < -marginY) { robotY = marginY; wrapped = true; }
+          if (wrapped) {
+            trail = [];
+          } else if (playing && (Math.abs(vForward) > 0.5 || Math.abs(omega) > 0.01)) {
+            if (trail.length === 0 || Math.hypot(robotX - trail[trail.length - 1].x, robotY - trail[trail.length - 1].y) > 4) {
+              trail.push({ x: robotX, y: robotY });
+              if (trail.length > 350) trail.shift();
+            }
+          }
+        } else {
+          robotX = 0;
+          robotY = 0;
+        }
+
+        // Update live yaw readout
+        yawReadout.textContent = `${normalizeYawDeg(theta)}°`;
+
+        // Render frame
+        const cx = viewW / 2;
+        const cy = viewH / 2 + (simMode === 'fixed' ? 8 : 0);
+        drawGrid(cx, cy);
+        drawReferenceLine(cx, cy);
+        if (simMode === 'fixed') drawCompassRing(cx, cy);
+        drawTrail(cx, cy);
+        drawRobot(cx, cy, k);
+
+        requestAnimationFrame(tick);
+      }
+
+      // Initialize
+      updateUI();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
