@@ -1,0 +1,1817 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEGO SPIKE Prime 45678 PID 循線與地形模擬器</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Inter 與繁體中文無襯線字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 滑桿美化 */
+    input[type="range"].lab-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 7px;
+      border-radius: 9999px;
+      background: #cbd5e1;
+      outline: none;
+    }
+    input[type="range"].lab-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 9999px;
+      background: #2563eb;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    input[type="range"].lab-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+    input[type="range"].lab-slider:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* 畫布防觸控捲動干擾 */
+    #fieldCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #waveCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* SPIKE 積木膠囊風格 */
+    .spike-orange-block {
+      background-color: #f97316;
+      color: #ffffff;
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 2px 0 #c2410c;
+    }
+    .spike-pink-block {
+      background-color: #ec4899;
+      color: #ffffff;
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 2px 0 #be185d;
+    }
+    .spike-green-pill {
+      background-color: #16a34a;
+      color: #ffffff;
+      border-radius: 9999px;
+      padding: 1px 7px;
+      font-weight: 800;
+    }
+    .spike-val-pill {
+      background-color: #ffffff;
+      color: #0f172a;
+      border-radius: 9999px;
+      padding: 1px 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 800;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-white border-b border-slate-200 shadow-sm sticky top-0 z-30">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <!-- SPIKE Hub 標誌 -->
+        <div class="w-10 h-10 rounded-xl bg-amber-400 border-2 border-amber-500/50 flex items-center justify-center shadow-inner shrink-0">
+          <div class="w-6 h-6 bg-white rounded-md grid grid-cols-3 gap-0.5 p-1">
+            <span class="bg-emerald-500 rounded-full"></span><span class="bg-emerald-500 rounded-full"></span><span class="bg-emerald-500 rounded-full"></span>
+            <span class="bg-amber-400 rounded-full"></span><span class="bg-amber-500 rounded-full"></span><span class="bg-amber-400 rounded-full"></span>
+            <span class="bg-slate-200 rounded-full"></span><span class="bg-amber-400 rounded-full"></span><span class="bg-slate-200 rounded-full"></span>
+          </div>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-xl font-extrabold text-slate-900 tracking-tight leading-tight">
+            LEGO SPIKE Prime 45678 — PID 循線與自訂地形模擬器
+          </h1>
+          <p class="text-xs text-slate-500 font-medium">
+            場地 140×96 cm ｜ 黑線寬 <span class="font-bold text-slate-800">1.2 cm</span> ｜ 光照平均值 <span class="font-bold text-blue-600">50</span>（白 85 / 黑 15）｜ 輪周長 17.5 cm
+          </p>
+        </div>
+      </div>
+
+      <!-- 頂部主控快捷鍵 -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <span id="phaseBadge" class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
+          ✎ 地形編輯中（可拖曳節點）
+        </span>
+        <button id="topConfirmBtn" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow-sm transition cursor-pointer">
+          ✓ 確認地形（開始測試）
+        </button>
+        <button id="topRunBtn" class="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-extrabold shadow-sm transition cursor-pointer flex items-center gap-1">
+          <span id="topRunIcon">▶</span>
+          <span id="topRunText">開始循線</span>
+        </button>
+        <button id="topResetBtn" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs sm:text-sm font-bold transition cursor-pointer">
+          ↺ 回起點
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區：左側互動場地 + 波形圖 (7/12)，右側四步驟控制面板 (5/12) -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-4">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- ================= 左欄：互動競賽墊畫布 & 即時感測器分析 ================= -->
+      <section class="lg:col-span-7 xl:col-span-8 flex flex-col gap-3.5">
+
+        <!-- 場地畫布卡片 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden">
+          <!-- 畫布頂部輔助列 -->
+          <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-3 flex-wrap font-semibold text-slate-600">
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>綠燈：C/D 正常循線
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>紅燈：E 左外防爆救車
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-purple-600"></span>紫燈：F 右外防爆救車
+              </span>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="timerReadout" class="font-mono font-extrabold text-slate-700 bg-white px-2.5 py-0.5 rounded-lg border border-slate-200">
+                ⏱ 0.00 s
+              </span>
+              <span id="rescueCountReadout" class="font-bold text-purple-700 bg-purple-50 px-2.5 py-0.5 rounded-lg border border-purple-200">
+                防爆觸發：0 次
+              </span>
+            </div>
+          </div>
+
+          <!-- 140:96 比例響應式畫布容器 -->
+          <div id="fieldContainer" class="relative w-full aspect-[140/96] bg-white select-none">
+            <canvas id="fieldCanvas"></canvas>
+
+            <!-- 編輯模式浮動提示 -->
+            <div id="editHintBanner" class="pointer-events-none absolute bottom-3 left-3 right-3 flex justify-center">
+              <div class="px-3.5 py-1.5 rounded-full bg-slate-900/80 backdrop-blur-sm text-white text-xs font-semibold shadow-md">
+                💡 拖曳「藍色圓點」改變彎道 ‧ 點擊黑線「＋新增節點」 ‧ 拖曳「綠色旗幟 S」改起點 ‧ 完成後按「✓ 確認地形」
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 下方儀表板：左＝E-C-D-F 反射光即時條圖，右＝誤差 (C-D) 即時波形圖 -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5">
+
+          <!-- 四顆顏色感測器即時反射光 (5/12) -->
+          <div class="md:col-span-5 bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/90 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-xs font-extrabold text-slate-600 uppercase tracking-wider">
+                顏感反射光（俯視左→右）
+              </h2>
+              <span class="text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">平均光照 50</span>
+            </div>
+
+            <div class="grid grid-cols-4 gap-2 items-end pt-1">
+              <!-- E 左外 -->
+              <div id="sensorCardE" class="flex flex-col items-center bg-slate-50 rounded-xl p-2 border border-slate-200 transition">
+                <span class="text-[11px] font-extrabold text-rose-600">E 左外</span>
+                <div class="w-5 h-20 bg-slate-200 rounded-full overflow-hidden flex items-end my-1.5 p-0.5 relative">
+                  <!-- 門檻線 40 -->
+                  <div class="absolute left-0 right-0 bottom-[40%] border-t border-dashed border-rose-500/80"></div>
+                  <div id="barE" class="w-full bg-rose-500 rounded-full transition-all duration-75" style="height:85%"></div>
+                </div>
+                <span id="valE" class="font-mono text-xs font-extrabold text-slate-800">85</span>
+              </div>
+
+              <!-- C 左內 -->
+              <div class="flex flex-col items-center bg-slate-50 rounded-xl p-2 border border-blue-200">
+                <span class="text-[11px] font-extrabold text-blue-700">C 左內</span>
+                <div class="w-5 h-20 bg-slate-200 rounded-full overflow-hidden flex items-end my-1.5 p-0.5 relative">
+                  <div class="absolute left-0 right-0 bottom-[50%] border-t border-dashed border-blue-600/70"></div>
+                  <div id="barC" class="w-full bg-blue-600 rounded-full transition-all duration-75" style="height:50%"></div>
+                </div>
+                <span id="valC" class="font-mono text-xs font-extrabold text-slate-800">50</span>
+              </div>
+
+              <!-- D 右內 -->
+              <div class="flex flex-col items-center bg-slate-50 rounded-xl p-2 border border-blue-200">
+                <span class="text-[11px] font-extrabold text-blue-700">D 右內</span>
+                <div class="w-5 h-20 bg-slate-200 rounded-full overflow-hidden flex items-end my-1.5 p-0.5 relative">
+                  <div class="absolute left-0 right-0 bottom-[50%] border-t border-dashed border-blue-600/70"></div>
+                  <div id="barD" class="w-full bg-blue-600 rounded-full transition-all duration-75" style="height:50%"></div>
+                </div>
+                <span id="valD" class="font-mono text-xs font-extrabold text-slate-800">50</span>
+              </div>
+
+              <!-- F 右外 -->
+              <div id="sensorCardF" class="flex flex-col items-center bg-slate-50 rounded-xl p-2 border border-slate-200 transition">
+                <span class="text-[11px] font-extrabold text-purple-600">F 右外</span>
+                <div class="w-5 h-20 bg-slate-200 rounded-full overflow-hidden flex items-end my-1.5 p-0.5 relative">
+                  <div class="absolute left-0 right-0 bottom-[40%] border-t border-dashed border-purple-500/80"></div>
+                  <div id="barF" class="w-full bg-purple-600 rounded-full transition-all duration-75" style="height:85%"></div>
+                </div>
+                <span id="valF" class="font-mono text-xs font-extrabold text-slate-800">85</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 光感差值 (C - D) 震盪波形圖 (7/12) -->
+          <div class="md:col-span-7 bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/90 flex flex-col">
+            <div class="flex items-center justify-between mb-1.5">
+              <h2 class="text-xs font-extrabold text-slate-600 uppercase tracking-wider">
+                光感差值 (C − D) 即時震盪波形（觀察純 P 畫龍 vs PD 平穩度）
+              </h2>
+              <span id="statusModePill" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                待機中
+              </span>
+            </div>
+            <div id="waveContainer" class="w-full h-28 bg-slate-950 rounded-xl overflow-hidden border border-slate-800 relative">
+              <canvas id="waveCanvas"></canvas>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ================= 右欄：四步驟直覺操作面板 ================= -->
+      <section class="lg:col-span-5 xl:col-span-4 flex flex-col gap-3.5">
+
+        <!-- 【步驟 1：編輯路線與確認地形】 -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center">1</span>
+              <h2 class="text-sm font-extrabold text-slate-900">設計黑線路線與確認地形</h2>
+            </div>
+            <button id="lockTerrainBtn" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition cursor-pointer shadow-sm">
+              ✓ 確認地形
+            </button>
+          </div>
+
+          <!-- 4 組快速地形範本 -->
+          <div>
+            <div class="text-[11px] font-bold text-slate-500 mb-1.5">快速載入地形範本（1.2 cm 黑線）：</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button data-preset="mixed" class="track-preset-btn px-2.5 py-1.5 rounded-xl border border-blue-300 bg-blue-50 text-blue-800 text-xs font-bold text-left hover:bg-blue-100 transition cursor-pointer">
+                🏁 綜合賽道（直線+急彎）
+              </button>
+              <button data-preset="scurve" class="track-preset-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold text-left hover:bg-slate-100 transition cursor-pointer">
+                🐍 連續 S 彎（考驗 D）
+              </button>
+              <button data-preset="hairpin" class="track-preset-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold text-left hover:bg-slate-100 transition cursor-pointer">
+                ⚡ 魔鬼髮夾彎（防爆測試）
+              </button>
+              <button data-preset="oval" class="track-preset-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold text-left hover:bg-slate-100 transition cursor-pointer">
+                ⭕ 標準橢圓（初學調參）
+              </button>
+            </div>
+          </div>
+
+          <!-- 節點編輯與起點微調工具列 -->
+          <div id="terrainToolsBox" class="bg-slate-50 rounded-xl p-2.5 border border-slate-200 flex flex-col gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <span id="selectedNodeLabel" class="text-xs font-bold text-slate-600">已選節點：#1（共 10 點）</span>
+              <div class="flex items-center gap-1.5">
+                <button id="addNodeBtn" class="px-2.5 py-1 rounded-lg bg-white hover:bg-blue-50 border border-slate-300 text-xs font-bold text-blue-700 cursor-pointer transition">
+                  ＋插點
+                </button>
+                <button id="delNodeBtn" class="px-2.5 py-1 rounded-lg bg-white hover:bg-rose-50 border border-slate-300 text-xs font-bold text-rose-600 cursor-pointer transition">
+                  －刪點
+                </button>
+              </div>
+            </div>
+
+            <!-- 起跑偏置與車頭角度微調（可模擬起點歪放測試防爆！） -->
+            <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/80">
+              <div>
+                <div class="flex justify-between text-[11px] font-bold text-slate-600">
+                  <span>起點橫向偏移</span>
+                  <span id="startOffsetVal" class="font-mono text-slate-800">0.0 cm</span>
+                </div>
+                <input id="startOffsetSlider" type="range" min="-3.5" max="3.5" step="0.2" value="0" class="lab-slider w-full mt-1" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[11px] font-bold text-slate-600">
+                  <span>起跑車頭歪斜</span>
+                  <span id="startAngleVal" class="font-mono text-slate-800">0°</span>
+                </div>
+                <input id="startAngleSlider" type="range" min="-45" max="45" step="1" value="0" class="lab-slider w-full mt-1" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 【步驟 2：選擇顏感配置】 -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 flex flex-col gap-2.5">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center">2</span>
+            <h2 class="text-sm font-extrabold text-slate-900">選擇顏色感測器配置</h2>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button id="sensor2Btn" class="p-2.5 rounded-xl border-2 border-blue-600 bg-blue-50 text-blue-800 text-left cursor-pointer transition">
+              <div class="text-xs font-extrabold">雙顏感循線 (C、D)</div>
+              <div class="text-[11px] opacity-80 mt-0.5">無防爆，急彎過快易衝出線</div>
+            </button>
+            <button id="sensor4Btn" class="p-2.5 rounded-xl border-2 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left cursor-pointer transition">
+              <div class="text-xs font-extrabold">四顏感防爆 (E-C-D-F)</div>
+              <div class="text-[11px] opacity-80 mt-0.5">E/F &lt; 40 鎖定救回至 &lt; 50</div>
+            </button>
+          </div>
+
+          <!-- 四顏感防爆救車力道設定（四顏感時顯示） -->
+          <div id="antiRunoffBox" class="hidden bg-purple-50/70 border border-purple-200 rounded-xl p-2.5 text-xs flex flex-col gap-1.5">
+            <div class="flex items-center justify-between font-bold text-purple-900">
+              <span>防爆救車馬達控制參數：</span>
+              <select id="rescueStyleSelect" class="bg-white border border-purple-300 rounded-lg px-2 py-0.5 text-xs font-extrabold text-purple-900 cursor-pointer">
+                <option value="5,50" selected>弧線拉回 (5, 50) / (50, 5)</option>
+                <option value="-20,45">強切拉回 (-20, 45) / (45, -20)</option>
+                <option value="-40,40">原地急甩 (-40, 40) / (40, -40)</option>
+              </select>
+            </div>
+            <div class="text-[11px] text-purple-800 leading-snug">
+              • 左外 <b>E &lt; 40</b> → 鎖定左拉直到 <b>C &lt; 50</b>，並將 <code>上次誤差 = 0</code><br/>
+              • 右外 <b>F &lt; 40</b> → 鎖定右拉直到 <b>D &lt; 50</b>，並將 <code>上次誤差 = 0</code>
+            </div>
+          </div>
+        </div>
+
+        <!-- 【步驟 3：選擇 P / PD 與自由輸入參數】 -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center">3</span>
+              <h2 class="text-sm font-extrabold text-slate-900">選擇 P / PD 與輸入參數</h2>
+            </div>
+            <!-- P vs PD 切換 -->
+            <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <button id="ctrlPBtn" class="px-3 py-1 rounded-lg text-xs font-extrabold bg-white text-blue-700 shadow-sm cursor-pointer transition">
+                只用 P
+              </button>
+              <button id="ctrlPDBtn" class="px-3 py-1 rounded-lg text-xs font-extrabold text-slate-600 hover:text-slate-900 cursor-pointer transition">
+                加入 D (PD)
+              </button>
+            </div>
+          </div>
+
+          <!-- 速度、P、D 自由輸入 -->
+          <div class="flex flex-col gap-2.5">
+            <!-- 速度 -->
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="speedNum" class="text-xs font-extrabold text-slate-700">基準速度 (功率 %)</label>
+                <div class="flex items-center gap-1">
+                  <input id="speedNum" type="number" min="0" max="100" step="1" value="55"
+                    class="w-16 px-2 py-0.5 text-right font-mono font-extrabold text-sm rounded-lg border border-slate-300 focus:border-blue-500 outline-none" />
+                  <span class="text-xs font-bold text-slate-500">%</span>
+                </div>
+              </div>
+              <input id="speedRange" type="range" min="0" max="100" step="1" value="55" class="lab-slider w-full" />
+            </div>
+
+            <!-- P 值 -->
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="pNum" class="text-xs font-extrabold text-slate-700">比例常數 P（轉向反應力道）</label>
+                <input id="pNum" type="number" min="0" max="5" step="0.05" value="0.75"
+                  class="w-20 px-2 py-0.5 text-right font-mono font-extrabold text-sm rounded-lg border border-slate-300 focus:border-blue-500 outline-none" />
+              </div>
+              <input id="pRange" type="range" min="0" max="3.5" step="0.05" value="0.75" class="lab-slider w-full" />
+            </div>
+
+            <!-- D 值 -->
+            <div id="dControlWrap" class="opacity-50 transition">
+              <div class="flex items-center justify-between mb-1">
+                <label for="dNum" class="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
+                  <span>微分常數 D（預判踩煞車防搖擺）</span>
+                  <span id="dLockTag" class="text-[10px] px-1.5 py-0.2 bg-slate-200 text-slate-600 rounded font-bold">只用P時為0</span>
+                </label>
+                <input id="dNum" type="number" min="0" max="15" step="0.1" value="0" disabled
+                  class="w-20 px-2 py-0.5 text-right font-mono font-extrabold text-sm rounded-lg border border-slate-300 focus:border-blue-500 outline-none disabled:bg-slate-100" />
+              </div>
+              <input id="dRange" type="range" min="0" max="8" step="0.1" value="0" disabled class="lab-slider w-full" />
+            </div>
+          </div>
+
+          <!-- 即時 SPIKE 積木算式預覽 -->
+          <div class="bg-slate-900 rounded-xl p-2.5 flex flex-col gap-1.5">
+            <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex justify-between">
+              <span>SPIKE 副程式即時運算監看</span>
+              <span id="activeSubName" class="text-amber-300">基礎二顏感 P 循跡</span>
+            </div>
+            <div class="spike-orange-block flex flex-wrap items-center gap-1">
+              <span>光感差值 = C − D =</span>
+              <span id="liveDiffVal" class="spike-val-pill">0</span>
+            </div>
+            <div class="spike-orange-block flex flex-wrap items-center gap-1">
+              <span>修正量 =</span>
+              <span class="spike-green-pill" id="liveFormulaText">差值×0.75</span>
+              <span>=</span>
+              <span id="liveCorrVal" class="spike-val-pill">0.0</span>
+            </div>
+            <div class="spike-pink-block flex flex-wrap items-center justify-between gap-1">
+              <span>馬達控制 (左 A, 右 B)</span>
+              <span class="flex items-center gap-1">
+                <span id="liveMotorA" class="spike-val-pill">55%</span>
+                <span id="liveMotorB" class="spike-val-pill">55%</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 【步驟 4：模擬執行與軌跡疊圖比較】 -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 flex flex-col gap-3">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center">4</span>
+            <h2 class="text-sm font-extrabold text-slate-900">模擬執行與軌跡比較</h2>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button id="runPauseBtn" class="col-span-2 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5">
+              <span id="runPauseIcon">▶</span>
+              <span id="runPauseText">開始循線模擬</span>
+            </button>
+            <button id="resetSimBtn" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-extrabold text-xs transition cursor-pointer">
+              ↺ 回起點重跑
+            </button>
+          </div>
+
+          <!-- 軌跡疊圖對照與播放速度 -->
+          <div class="flex flex-col gap-2 bg-slate-50 rounded-xl p-2.5 border border-slate-200 text-xs">
+            <div class="flex items-center justify-between">
+              <label class="flex items-center gap-2 font-bold text-slate-700 cursor-pointer select-none">
+                <input id="keepGhostToggle" type="checkbox" checked class="w-4 h-4 rounded text-blue-600 cursor-pointer" />
+                <span>重跑時保留上趟軌跡（灰虛線對比）</span>
+              </label>
+              <button id="clearTrailsBtn" class="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer">
+                清除軌跡
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/80">
+              <span class="font-bold text-slate-600">模擬播放倍率：</span>
+              <div class="flex items-center gap-1">
+                <button data-simrate="0.5" class="sim-rate-btn px-2 py-0.5 rounded bg-white border border-slate-300 font-bold text-slate-600 cursor-pointer">0.5×</button>
+                <button data-simrate="1" class="sim-rate-btn px-2 py-0.5 rounded bg-blue-600 text-white font-bold cursor-pointer">1.0×</button>
+                <button data-simrate="1.8" class="sim-rate-btn px-2 py-0.5 rounded bg-white border border-slate-300 font-bold text-slate-600 cursor-pointer">1.8×</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. 場地與機器人真實物理規格常數（單位：公分 cm）
+    // =========================================================================
+    const FIELD_W_CM = 140;           // 競賽墊寬度 140 cm
+    const FIELD_H_CM = 96;            // 競賽墊高度 96 cm
+    const LINE_WIDTH_CM = 1.2;        // 黑線線寬固定 1.2 cm
+    const LINE_HALF_CM = LINE_WIDTH_CM / 2; // 0.6 cm
+
+    // 光照設定：白底 85、黑線中心 15，邊界 (d = 0.6 cm) 平均值剛好 = 50！
+    const LIGHT_WHITE = 85;
+    const LIGHT_BLACK = 15;
+    const LIGHT_AVG_THRESHOLD = 50;   // 光照值 = 50
+    const BLACK_TRIGGER = 40;         // 防爆黑線觸發門檻 = 40
+    const SENSOR_RADIUS_CM = 0.48;    // 顏感光點圓形感應半徑 (~0.96 cm 光斑，跨在 1.2 cm 線邊緣時平滑漸變)
+
+    // 理想一致的 SPIKE 45678 雙輪差速車體幾何（單位：cm）
+    const WHEEL_BASE_CM = 11.2;       // 左右輪距 11.2 cm
+    const SENSOR_FWD_CM = 6.8;        // 顏感橫桿在輪軸前方 6.8 cm
+    // 俯視由左至右：E (-3.6 cm) — C (-1.05 cm) — D (+1.05 cm) — F (+3.6 cm)
+    // 當車子置中於 1.2 cm 黑線時，黑線半寬 0.6 cm，C 與 D 中心在 ±1.05 cm 處略擦黑線邊緣，微偏即產生靈敏差值
+    const SENSOR_OFFSETS_CM = {
+      E: -3.4,
+      C: -0.95,
+      D:  0.95,
+      F:  3.4
+    };
+
+    // 馬達動力換算：輪胎一圈 17.5 cm，100% 功率理想最高線速度約 48 cm/s
+    const MAX_SPEED_CM_PER_SEC = 48.0;
+    // SPIKE 控制迴圈取樣週期（藍色功率積木高頻更新約 60 Hz => dt_ctrl = 1/60 s）
+    const CTRL_STEP_SEC = 1 / 60;
+
+    // =========================================================================
+    // 2. 預設四組地形控制節點（單位：cm，封閉 Catmull-Rom 曲線）
+    // =========================================================================
+    const TRACK_PRESETS = {
+      // 綜合賽道：長直線 + 大圓弧 + 右急彎 + 左急彎
+      mixed: {
+        startParamIdx: 0,
+        nodes: [
+          { x: 35, y: 80 },
+          { x: 75, y: 80 },
+          { x: 112, y: 80 },
+          { x: 124, y: 60 },
+          { x: 112, y: 34 },
+          { x: 86, y: 44 },
+          { x: 72, y: 20 },
+          { x: 40, y: 18 },
+          { x: 20, y: 38 },
+          { x: 20, y: 66 }
+        ]
+      },
+      // 連續 S 彎：最適合觀察純 P 出彎搖擺 vs 加入 D 的穩定減震
+      scurve: {
+        startParamIdx: 0,
+        nodes: [
+          { x: 26, y: 78 },
+          { x: 65, y: 80 },
+          { x: 114, y: 76 },
+          { x: 122, y: 50 },
+          { x: 98, y: 26 },
+          { x: 76, y: 52 },
+          { x: 54, y: 22 },
+          { x: 26, y: 30 },
+          { x: 18, y: 56 }
+        ]
+      },
+      // 魔鬼髮夾彎：高速雙顏感必衝出線，測試四顏感 E/F 防爆救車
+      hairpin: {
+        startParamIdx: 0,
+        nodes: [
+          { x: 30, y: 82 },
+          { x: 82, y: 82 },
+          { x: 122, y: 78 },
+          { x: 123, y: 52 },
+          { x: 78, y: 50 },
+          { x: 118, y: 22 },
+          { x: 68, y: 16 },
+          { x: 22, y: 24 },
+          { x: 18, y: 58 }
+        ]
+      },
+      // 標準橢圓：平緩好上手
+      oval: {
+        startParamIdx: 0,
+        nodes: [
+          { x: 42, y: 78 },
+          { x: 98, y: 78 },
+          { x: 122, y: 48 },
+          { x: 98, y: 18 },
+          { x: 42, y: 18 },
+          { x: 18, y: 48 }
+        ]
+      }
+    };
+
+    // =========================================================================
+    // 3. 應用程式全域狀態
+    // =========================================================================
+    const state = {
+      // 步驟 1：地形與編輯器
+      editMode: true,                 // true = 編輯路線中, false = 已確認地形鎖定
+      nodes: [],                      // 控制節點 [{x, y}] (cm)
+      selectedNodeIdx: 0,
+      draggingNodeIdx: -1,
+      draggingStartFlag: false,
+      splineSamples: [],              // 高密度取樣點 [{x, y, tx, ty, s}] 供快速求最短距離
+      startArcRatio: 0.06,            // 起點旗幟位於曲線弧長比例 (0 ~ 1)
+      startLateralOffsetCm: 0.0,      // 起點橫向偏移 cm（方便測試歪放）
+      startHeadingOffsetDeg: 0,       // 起跑車頭歪斜角度 deg
+
+      // 步驟 2：顏感模式
+      sensorCount: 2,                 // 2 = C,D 雙顏感 | 4 = E,C,D,F 四顏感防爆
+      rescueInnerPower: 5,
+      rescueOuterPower: 50,
+
+      // 步驟 3：控制模式與自由輸入參數
+      useD: false,                    // false = 只用 P | true = PD
+      baseSpeed: 55,
+      kP: 0.75,
+      savedKD: 2.2,                   // 切回 PD 時恢復的 D 值
+      kD: 0.0,
+
+      // 步驟 4：模擬執行與紀錄
+      running: false,
+      simRate: 1.0,
+      keepGhost: true,
+      elapsedTime: 0,
+      physAccum: 0,
+
+      // 機器人即時姿態與內部控制變數
+      robot: {
+        x: 50,
+        y: 80,
+        theta: 0,                     // 弧度：0 朝右(+X), PI/2 朝下(+Y)
+        sE: 85,
+        sC: 50,
+        sD: 50,
+        sF: 85,
+        diff: 0,                      // 光感差值 = C - D
+        lastError: 0,                 // 上次誤差
+        correction: 0,                // 修正量
+        motorA: 0,                    // 左輪功率 (-100 ~ 100)
+        motorB: 0,                    // 右輪邏輯功率 (-100 ~ 100，實際輸出乘 -1)
+        rescueState: 'NONE',          // 'NONE' | 'LEFT_E' | 'RIGHT_F'
+        rescueCount: 0
+      },
+
+      // 軌跡與波形紀錄
+      trail: [],                      // [{x, y, mode}]
+      ghostTrail: [],                 // 上一趟灰色對照軌跡 [{x, y}]
+      errorHistory: []                // 最近 220 筆 (C - D) 誤差供波形圖繪製
+    };
+
+    // =========================================================================
+    // 4. Catmull-Rom 封閉平滑曲線與距離場計算
+    // =========================================================================
+    function catmullRomPoint(p0, p1, p2, p3, t) {
+      const t2 = t * t;
+      const t3 = t2 * t;
+      return {
+        x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t +
+          (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+          (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+        y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t +
+          (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
+          (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3)
+      };
+    }
+
+    // 重建高密度賽道取樣點（每段切 45 點，確保距離查詢精度 < 0.02 cm）
+    function rebuildSpline() {
+      const pts = state.nodes;
+      const n = pts.length;
+      if (n < 3) return;
+
+      const samples = [];
+      const segSteps = 48;
+      for (let i = 0; i < n; i++) {
+        const p0 = pts[(i - 1 + n) % n];
+        const p1 = pts[i];
+        const p2 = pts[(i + 1) % n];
+        const p3 = pts[(i + 2) % n];
+        for (let s = 0; s < segSteps; s++) {
+          const t = s / segSteps;
+          const pt = catmullRomPoint(p0, p1, p2, p3, t);
+          samples.push({ x: pt.x, y: pt.y, segIdx: i });
+        }
+      }
+
+      // 計算切線單位向量與累積弧長
+      let totalLen = 0;
+      const m = samples.length;
+      for (let i = 0; i < m; i++) {
+        const prev = samples[(i - 1 + m) % m];
+        const next = samples[(i + 1) % m];
+        let dx = next.x - prev.x;
+        let dy = next.y - prev.y;
+        const len = Math.hypot(dx, dy) || 1;
+        samples[i].tx = dx / len;
+        samples[i].ty = dy / len;
+        if (i > 0) {
+          totalLen += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
+        }
+        samples[i].arc = totalLen;
+      }
+      state.totalArcCm = totalLen;
+      state.splineSamples = samples;
+    }
+
+    // 計算場地上任一點 (px, py) 到黑線中心線的最短距離 (cm)
+    function distanceToTrackCenterCm(px, py) {
+      const samples = state.splineSamples;
+      const m = samples.length;
+      if (m === 0) return 999;
+
+      // 先粗略每 4 點跳查找到最近區段，再精細查鄰近點並做線段投影
+      let bestIdx = 0;
+      let bestD2 = Infinity;
+      for (let i = 0; i < m; i += 4) {
+        const dx = px - samples[i].x;
+        const dy = py - samples[i].y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestIdx = i;
+        }
+      }
+
+      let minD2 = bestD2;
+      for (let offset = -6; offset <= 6; offset++) {
+        const i1 = (bestIdx + offset + m) % m;
+        const i2 = (i1 + 1) % m;
+        const a = samples[i1];
+        const b = samples[i2];
+        const vx = b.x - a.x;
+        const vy = b.y - a.y;
+        const l2 = vx * vx + vy * vy;
+        let t = 0;
+        if (l2 > 1e-6) {
+          t = Math.max(0, Math.min(1, ((px - a.x) * vx + (py - a.y) * vy) / l2));
+        }
+        const projX = a.x + t * vx;
+        const projY = a.y + t * vy;
+        const d2 = (px - projX) * (px - projX) + (py - projY) * (py - projY);
+        if (d2 < minD2) minD2 = d2;
+      }
+      return Math.sqrt(minD2);
+    }
+
+    // 由距離 d (cm) 換算 SPIKE 顏色感測器反射光讀數 (15 ~ 85，d = 0.6 cm 邊界剛好 = 50！)
+    function sampleReflectanceAt(px, py) {
+      const d = distanceToTrackCenterCm(px, py);
+      // 平滑光斑積分近似：在 d = LINE_HALF_CM (0.6 cm) 時恰好為 0.5 -> (85+15)/2 = 50
+      const u = (d - LINE_HALF_CM) / SENSOR_RADIUS_CM;
+      // 使用平滑 S 曲線 (-1 ~ +1 過渡)
+      let ratio;
+      if (u <= -1) {
+        ratio = 0;
+      } else if (u >= 1) {
+        ratio = 1;
+      } else {
+        // 三次平滑步進，在 u = 0 (即 d = 0.6 cm 黑線邊緣) 時 ratio = 0.5 -> 反射光 = 50
+        const s = (u + 1) * 0.5;
+        ratio = s * s * (3 - 2 * s);
+      }
+      return Math.round(LIGHT_BLACK + (LIGHT_WHITE - LIGHT_BLACK) * ratio);
+    }
+
+    // 取得起點旗幟對應的座標與切線方向
+    function getStartPose() {
+      const samples = state.splineSamples;
+      if (!samples.length) return { x: 40, y: 80, theta: 0, flagX: 40, flagY: 80 };
+      const idx = Math.floor(((state.startArcRatio % 1) + 1) % 1 * samples.length) % samples.length;
+      const pt = samples[idx];
+      const baseTheta = Math.atan2(pt.ty, pt.tx);
+      // 法向量（車頭右側為 +offset）
+      const nx = -Math.sin(baseTheta);
+      const ny =  Math.cos(baseTheta);
+      return {
+        flagX: pt.x,
+        flagY: pt.y,
+        baseTheta,
+        x: pt.x + nx * state.startLateralOffsetCm,
+        y: pt.y + ny * state.startLateralOffsetCm,
+        theta: baseTheta + (state.startHeadingOffsetDeg * Math.PI) / 180
+      };
+    }
+
+    // =========================================================================
+    // 5. 機器人感測器更新與 SPIKE P / PD / 防爆控制核心邏輯
+    // =========================================================================
+    function computeSensorWorldPositions(rx, ry, rTheta) {
+      const fx = Math.cos(rTheta);
+      const fy = Math.sin(rTheta);
+      // 車頭左側向量与右側向量：在畫布座標 (X右, Y下) 下，車頭朝 fx,fy 時：
+      // 左側單位向量為 (fy, -fx)，右側單位向量為 (-fy, fx)
+      const rightX = -fy;
+      const rightY =  fx;
+
+      const makePos = (latOffsetCm) => ({
+        x: rx + fx * SENSOR_FWD_CM + rightX * latOffsetCm,
+        y: ry + fy * SENSOR_FWD_CM + rightY * latOffsetCm
+      });
+
+      return {
+        E: makePos(SENSOR_OFFSETS_CM.E),
+        C: makePos(SENSOR_OFFSETS_CM.C),
+        D: makePos(SENSOR_OFFSETS_CM.D),
+        F: makePos(SENSOR_OFFSETS_CM.F)
+      };
+    }
+
+    function updateRobotSensorsOnly() {
+      const r = state.robot;
+      const pos = computeSensorWorldPositions(r.x, r.y, r.theta);
+      r.sE = sampleReflectanceAt(pos.E.x, pos.E.y);
+      r.sC = sampleReflectanceAt(pos.C.x, pos.C.y);
+      r.sD = sampleReflectanceAt(pos.D.x, pos.D.y);
+      r.sF = sampleReflectanceAt(pos.F.x, pos.F.y);
+      r.diff = r.sC - r.sD;
+      const dTerm = state.useD ? (r.diff - r.lastError) * state.kD : 0;
+      r.correction = r.diff * state.kP + dTerm;
+    }
+
+    // 單步物理與 SPIKE 程式邏輯步進 (dt = 1/60 秒)
+    function stepSimulation(dt) {
+      const r = state.robot;
+      const pos = computeSensorWorldPositions(r.x, r.y, r.theta);
+
+      r.sE = sampleReflectanceAt(pos.E.x, pos.E.y);
+      r.sC = sampleReflectanceAt(pos.C.x, pos.C.y);
+      r.sD = sampleReflectanceAt(pos.D.x, pos.D.y);
+      r.sF = sampleReflectanceAt(pos.F.x, pos.F.y);
+      r.diff = r.sC - r.sD;
+
+      const clampPower = (p) => Math.max(-100, Math.min(100, p));
+
+      // 判斷是否處於四顏感防爆鎖定迴圈 (重複執行直到 C < 50 或 D < 50)
+      if (state.sensorCount === 4) {
+        if (r.rescueState === 'LEFT_E') {
+          // 正在執行：重複執行直到 <C 反射光 < 光照值(50)>
+          if (r.sC < LIGHT_AVG_THRESHOLD) {
+            r.rescueState = 'NONE';
+            r.lastError = 0; // 將 [上次誤差] 設為 0
+          } else {
+            r.motorA = clampPower(state.rescueInnerPower);
+            r.motorB = clampPower(state.rescueOuterPower);
+          }
+        } else if (r.rescueState === 'RIGHT_F') {
+          // 正在執行：重複執行直到 <D 反射光 < 光照值(50)>
+          if (r.sD < LIGHT_AVG_THRESHOLD) {
+            r.rescueState = 'NONE';
+            r.lastError = 0; // 將 [上次誤差] 設為 0
+          } else {
+            r.motorA = clampPower(state.rescueOuterPower);
+            r.motorB = clampPower(state.rescueInnerPower);
+          }
+        }
+
+        // 若未處於鎖定中，檢查外圍 E 或 F 是否小於 黑線(40)
+        if (r.rescueState === 'NONE') {
+          if (r.sE < BLACK_TRIGGER) {
+            r.rescueState = 'LEFT_E';
+            r.rescueCount++;
+            r.motorA = clampPower(state.rescueInnerPower);
+            r.motorB = clampPower(state.rescueOuterPower);
+          } else if (r.sF < BLACK_TRIGGER) {
+            r.rescueState = 'RIGHT_F';
+            r.rescueCount++;
+            r.motorA = clampPower(state.rescueOuterPower);
+            r.motorB = clampPower(state.rescueInnerPower);
+          }
+        }
+      } else {
+        r.rescueState = 'NONE';
+      }
+
+      // 若未處於防爆鎖定，執行標準 P / PD 二顏感循跡
+      if (r.rescueState === 'NONE') {
+        const effD = state.useD ? state.kD : 0;
+        const pTerm = r.diff * state.kP;
+        const dTerm = (r.diff - r.lastError) * effD;
+        r.correction = pTerm + dTerm;
+        r.lastError = r.diff;
+
+        r.motorA = clampPower(state.baseSpeed + r.correction);
+        r.motorB = clampPower(state.baseSpeed - r.correction);
+      }
+
+      // 雙輪差速運動學更新（理想對稱馬達，馬達控制內部已將 B 反轉使得正值皆為前進）
+      const vLeftCm = (r.motorA / 100) * MAX_SPEED_CM_PER_SEC;
+      const vRightCm = (r.motorB / 100) * MAX_SPEED_CM_PER_SEC;
+      const vCenter = (vLeftCm + vRightCm) * 0.5;
+      // 左輪較快 (vLeft > vRight) 時車頭順時針右轉 (+theta)
+      const omega = (vLeftCm - vRightCm) / WHEEL_BASE_CM;
+
+      r.theta += omega * dt;
+      r.x += Math.cos(r.theta) * vCenter * dt;
+      r.y += Math.sin(r.theta) * vCenter * dt;
+
+      // 邊界安全限制（留在場地墊邊緣內）
+      r.x = Math.max(4, Math.min(FIELD_W_CM - 4, r.x));
+      r.y = Math.max(4, Math.min(FIELD_H_CM - 4, r.y));
+
+      state.elapsedTime += dt;
+
+      // 紀錄行駛軌跡與誤差波形
+      const lastPt = state.trail[state.trail.length - 1];
+      if (!lastPt || Math.hypot(r.x - lastPt.x, r.y - lastPt.y) > 0.35) {
+        state.trail.push({ x: r.x, y: r.y, mode: r.rescueState });
+        if (state.trail.length > 1600) state.trail.shift();
+      }
+
+      state.errorHistory.push({ diff: r.diff, mode: r.rescueState });
+      if (state.errorHistory.length > 220) state.errorHistory.shift();
+    }
+
+    // 將機器人重置回起點旗幟位置
+    function resetRobotToStart(saveGhost = true) {
+      if (saveGhost && state.keepGhost && state.trail.length > 8) {
+        state.ghostTrail = state.trail.map(p => ({ x: p.x, y: p.y }));
+      } else if (!state.keepGhost) {
+        state.ghostTrail = [];
+      }
+
+      const sp = getStartPose();
+      state.robot.x = sp.x;
+      state.robot.y = sp.y;
+      state.robot.theta = sp.theta;
+      state.robot.lastError = 0;
+      state.robot.correction = 0;
+      state.robot.motorA = 0;
+      state.robot.motorB = 0;
+      state.robot.rescueState = 'NONE';
+      state.robot.rescueCount = 0;
+
+      state.elapsedTime = 0;
+      state.trail = [{ x: sp.x, y: sp.y, mode: 'NONE' }];
+      state.errorHistory = [];
+      updateRobotSensorsOnly();
+      syncAllReadouts();
+    }
+
+    // =========================================================================
+    // 6. Canvas 渲染（場地畫布 + 機器人 + 誤差波形圖）
+    // =========================================================================
+    const fieldCanvas = document.getElementById('fieldCanvas');
+    const fieldCtx = fieldCanvas.getContext('2d');
+    const fieldContainer = document.getElementById('fieldContainer');
+
+    const waveCanvas = document.getElementById('waveCanvas');
+    const waveCtx = waveCanvas.getContext('2d');
+    const waveContainer = document.getElementById('waveContainer');
+
+    let fieldPxW = 840;
+    let fieldPxH = 576;
+    let pxPerCm = 6.0;
+
+    let wavePxW = 400;
+    let wavePxH = 112;
+
+    function resizeCanvases() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const fRect = fieldContainer.getBoundingClientRect();
+      fieldPxW = Math.max(300, fRect.width);
+      fieldPxH = Math.max(205, fRect.height);
+      pxPerCm = fieldPxW / FIELD_W_CM;
+      fieldCanvas.width = Math.round(fieldPxW * dpr);
+      fieldCanvas.height = Math.round(fieldPxH * dpr);
+      fieldCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const wRect = waveContainer.getBoundingClientRect();
+      wavePxW = Math.max(200, wRect.width);
+      wavePxH = Math.max(80, wRect.height);
+      waveCanvas.width = Math.round(wavePxW * dpr);
+      waveCanvas.height = Math.round(wavePxH * dpr);
+      waveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvases);
+
+    function cmToPx(cm) { return cm * pxPerCm; }
+
+    function drawField() {
+      const c = fieldCtx;
+      c.clearRect(0, 0, fieldPxW, fieldPxH);
+
+      // 1. 白色競賽墊背景（對應反射光 85 的清爽淺白底）
+      c.fillStyle = '#fcfdff';
+      c.fillRect(0, 0, fieldPxW, fieldPxH);
+
+      // 2. 5 cm 細格線與 10 cm 主格線
+      c.lineWidth = 1;
+      for (let xCm = 0; xCm <= FIELD_W_CM; xCm += 5) {
+        const x = cmToPx(xCm);
+        c.strokeStyle = xCm % 10 === 0 ? '#e2e8f0' : '#f1f5f9';
+        c.beginPath();
+        c.moveTo(x, 0);
+        c.lineTo(x, fieldPxH);
+        c.stroke();
+      }
+      for (let yCm = 0; yCm <= FIELD_H_CM; yCm += 5) {
+        const y = cmToPx(yCm);
+        c.strokeStyle = yCm % 10 === 0 ? '#e2e8f0' : '#f1f5f9';
+        c.beginPath();
+        c.moveTo(0, y);
+        c.lineTo(fieldPxW, y);
+        c.stroke();
+      }
+
+      // 左下角 10 cm 真實比例尺標示
+      const scaleX = cmToPx(4);
+      const scaleY = fieldPxH - cmToPx(3.5);
+      const scaleLen = cmToPx(10);
+      c.strokeStyle = '#64748b';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(scaleX, scaleY - 4);
+      c.lineTo(scaleX, scaleY);
+      c.lineTo(scaleX + scaleLen, scaleY);
+      c.lineTo(scaleX + scaleLen, scaleY - 4);
+      c.stroke();
+      c.fillStyle = '#475569';
+      c.font = '700 10px Inter, sans-serif';
+      c.textAlign = 'center';
+      c.fillText('10 cm 比例尺（線寬 1.2 cm）', scaleX + scaleLen / 2, scaleY - 7);
+
+      // 3. 繪製精準 1.2 cm 寬度的封閉平滑黑線
+      const samples = state.splineSamples;
+      if (samples.length > 2) {
+        c.save();
+        c.beginPath();
+        c.moveTo(cmToPx(samples[0].x), cmToPx(samples[0].y));
+        for (let i = 1; i < samples.length; i++) {
+          c.lineTo(cmToPx(samples[i].x), cmToPx(samples[i].y));
+        }
+        c.closePath();
+        c.strokeStyle = '#18181b';
+        c.lineWidth = cmToPx(LINE_WIDTH_CM); // 嚴格 1.2 cm 真實比例線寬！
+        c.lineJoin = 'round';
+        c.lineCap = 'round';
+        c.stroke();
+        c.restore();
+      }
+
+      // 4. 繪製上一趟灰色虛線對照軌跡 (Ghost Trail)
+      if (state.ghostTrail.length > 1) {
+        c.save();
+        c.beginPath();
+        c.moveTo(cmToPx(state.ghostTrail[0].x), cmToPx(state.ghostTrail[0].y));
+        for (let i = 1; i < state.ghostTrail.length; i++) {
+          c.lineTo(cmToPx(state.ghostTrail[i].x), cmToPx(state.ghostTrail[i].y));
+        }
+        c.strokeStyle = 'rgba(100, 116, 139, 0.55)';
+        c.lineWidth = 2.2;
+        c.setLineDash([6, 5]);
+        c.stroke();
+        c.setLineDash([]);
+        c.restore();
+      }
+
+      // 5. 繪製本趟彩色即時軌跡（正常綠/藍、防爆救車顯示鮮紅/亮紫段）
+      if (state.trail.length > 1) {
+        c.save();
+        c.lineWidth = 2.8;
+        c.lineCap = 'round';
+        for (let i = 1; i < state.trail.length; i++) {
+          const p0 = state.trail[i - 1];
+          const p1 = state.trail[i];
+          c.beginPath();
+          c.moveTo(cmToPx(p0.x), cmToPx(p0.y));
+          c.lineTo(cmToPx(p1.x), cmToPx(p1.y));
+          if (p1.mode === 'LEFT_E') {
+            c.strokeStyle = '#ef4444';
+          } else if (p1.mode === 'RIGHT_F') {
+            c.strokeStyle = '#9333ea';
+          } else {
+            c.strokeStyle = state.useD ? '#0284c7' : '#16a34a';
+          }
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      // 6. 繪製起點旗幟與發車方向箭頭
+      const sp = getStartPose();
+      drawStartMarker(c, sp);
+
+      // 7. 若為編輯模式，繪製可拖曳控制節點
+      if (state.editMode) {
+        drawControlNodes(c);
+      }
+
+      // 8. 繪製 LEGO SPIKE Prime 機器人與 E-C-D-F 感測器光點
+      drawSpikeRobot(c);
+    }
+
+    function drawStartMarker(c, sp) {
+      const fx = cmToPx(sp.flagX);
+      const fy = cmToPx(sp.flagY);
+      c.save();
+      c.translate(fx, fy);
+
+      // 起跑方向虛線箭頭
+      c.save();
+      c.rotate(sp.baseTheta);
+      c.strokeStyle = '#059669';
+      c.fillStyle = '#059669';
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.moveTo(0, -cmToPx(2.8));
+      c.lineTo(cmToPx(5.5), -cmToPx(2.8));
+      c.stroke();
+      c.beginPath();
+      c.moveTo(cmToPx(6.8), -cmToPx(2.8));
+      c.lineTo(cmToPx(4.8), -cmToPx(3.7));
+      c.lineTo(cmToPx(4.8), -cmToPx(1.9));
+      c.closePath();
+      c.fill();
+      c.restore();
+
+      // 綠色 S 起點圓章
+      c.beginPath();
+      c.arc(0, 0, state.editMode ? 11 : 8, 0, Math.PI * 2);
+      c.fillStyle = '#10b981';
+      c.fill();
+      c.lineWidth = 2.5;
+      c.strokeStyle = '#ffffff';
+      c.stroke();
+
+      c.fillStyle = '#ffffff';
+      c.font = '800 11px Inter, sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('S', 0, 0.5);
+      c.restore();
+    }
+
+    function drawControlNodes(c) {
+      state.nodes.forEach((pt, idx) => {
+        const x = cmToPx(pt.x);
+        const y = cmToPx(pt.y);
+        const isSel = idx === state.selectedNodeIdx;
+
+        c.save();
+        if (isSel) {
+          c.beginPath();
+          c.arc(x, y, 14, 0, Math.PI * 2);
+          c.fillStyle = 'rgba(37, 99, 235, 0.18)';
+          c.fill();
+        }
+
+        c.beginPath();
+        c.arc(x, y, isSel ? 9.5 : 7.5, 0, Math.PI * 2);
+        c.fillStyle = isSel ? '#2563eb' : '#ffffff';
+        c.fill();
+        c.lineWidth = 2.5;
+        c.strokeStyle = '#2563eb';
+        c.stroke();
+
+        c.fillStyle = isSel ? '#ffffff' : '#1e40af';
+        c.font = '800 9px Inter, sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(String(idx + 1), x, y + 0.5);
+        c.restore();
+      });
+    }
+
+    function roundRectPath(c, x, y, w, h, r) {
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.lineTo(x + w - r, y);
+      c.quadraticCurveTo(x + w, y, x + w, y + r);
+      c.lineTo(x + w, y + h - r);
+      c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      c.lineTo(x + r, y + h);
+      c.quadraticCurveTo(x, y + h, x, y + h - r);
+      c.lineTo(x, y + r);
+      c.quadraticCurveTo(x, y, x + r, y);
+      c.closePath();
+    }
+
+    function drawSpikeRobot(c) {
+      const r = state.robot;
+      const rx = cmToPx(r.x);
+      const ry = cmToPx(r.y);
+
+      c.save();
+      c.translate(rx, ry);
+      // 內部座標系：+X 為車頭前方，+Y 為車身右側，-Y 為車身左側
+      c.rotate(r.theta);
+
+      const halfTrack = cmToPx(WHEEL_BASE_CM / 2);
+      const wheelLen = cmToPx(5.6);
+      const wheelThick = cmToPx(1.8);
+      const hubLen = cmToPx(8.6);
+      const hubWid = cmToPx(7.4);
+      const sensorX = cmToPx(SENSOR_FWD_CM);
+
+      // 1. 輪軸橫桿與感測器支架
+      c.strokeStyle = '#64748b';
+      c.lineWidth = Math.max(2, cmToPx(0.6));
+      c.beginPath();
+      c.moveTo(0, -halfTrack);
+      c.lineTo(0, halfTrack);
+      c.stroke();
+
+      // 連接前方感測器橫樑的支架
+      c.fillStyle = '#0284c7';
+      roundRectPath(c, sensorX - cmToPx(0.6), -cmToPx(4.2), cmToPx(1.2), cmToPx(8.4), 3);
+      c.fill();
+
+      // 2. 左右兩顆青綠色 SPIKE 驅動輪 (左輪 A 在 -Y, 右輪 B 在 +Y)
+      const drawTire = (cy) => {
+        c.fillStyle = '#06b6d4';
+        c.strokeStyle = '#0e7490';
+        c.lineWidth = 1.6;
+        roundRectPath(c, -wheelLen / 2, cy - wheelThick / 2, wheelLen, wheelThick, 4);
+        c.fill();
+        c.stroke();
+      };
+      drawTire(-halfTrack);
+      drawTire(halfTrack);
+
+      // 3. SPIKE Prime 黃白主機外殼
+      c.fillStyle = 'rgba(15, 23, 42, 0.14)';
+      roundRectPath(c, -hubLen * 0.52 + 2, -hubWid / 2 + 3, hubLen, hubWid, 7);
+      c.fill();
+
+      c.fillStyle = '#facc15';
+      c.strokeStyle = '#ca8a04';
+      c.lineWidth = 1.6;
+      roundRectPath(c, -hubLen * 0.52, -hubWid / 2, hubLen, hubWid, 7);
+      c.fill();
+      c.stroke();
+
+      c.fillStyle = '#ffffff';
+      roundRectPath(c, -hubLen * 0.44, -hubWid * 0.42, hubLen * 0.88, hubWid * 0.84, 5);
+      c.fill();
+
+      // 4. 主機中心按鈕狀態燈（綠＝正常循線、紅＝E左防爆、紫＝F右防爆）
+      let ledColor = '#10b981';
+      if (r.rescueState === 'LEFT_E') ledColor = '#ef4444';
+      else if (r.rescueState === 'RIGHT_F') ledColor = '#9333ea';
+
+      c.beginPath();
+      c.arc(-cmToPx(0.5), 0, Math.max(4.5, cmToPx(1.15)), 0, Math.PI * 2);
+      c.fillStyle = ledColor;
+      c.fill();
+      c.lineWidth = 2;
+      c.strokeStyle = '#ffffff';
+      c.stroke();
+
+      // 防爆觸發時外圈發光警示環
+      if (r.rescueState !== 'NONE') {
+        c.beginPath();
+        c.arc(-cmToPx(0.5), 0, cmToPx(2.1), 0, Math.PI * 2);
+        c.strokeStyle = ledColor;
+        c.lineWidth = 2;
+        c.stroke();
+      }
+
+      // 5. 四顆顏色感測器光點：由左 (-Y) 至右 (+Y) 為 E — C — D — F
+      const sensors = [
+        { key: 'E', yCm: SENSOR_OFFSETS_CM.E, val: r.sE, active: state.sensorCount === 4, stroke: '#e11d48' },
+        { key: 'C', yCm: SENSOR_OFFSETS_CM.C, val: r.sC, active: true, stroke: '#2563eb' },
+        { key: 'D', yCm: SENSOR_OFFSETS_CM.D, val: r.sD, active: true, stroke: '#2563eb' },
+        { key: 'F', yCm: SENSOR_OFFSETS_CM.F, val: r.sF, active: state.sensorCount === 4, stroke: '#9333ea' }
+      ];
+
+      sensors.forEach(s => {
+        const sy = cmToPx(s.yCm);
+        const rad = Math.max(3.2, cmToPx(SENSOR_RADIUS_CM));
+        c.save();
+        c.globalAlpha = s.active ? 1.0 : 0.28;
+
+        // 依反射光強度填色（越黑越深色，壓線時亮起醒目外框）
+        const gray = Math.round((s.val / 100) * 255);
+        c.beginPath();
+        c.arc(sensorX, sy, rad, 0, Math.PI * 2);
+        c.fillStyle = `rgb(${gray}, ${gray}, ${gray})`;
+        c.fill();
+        c.lineWidth = s.val < LIGHT_AVG_THRESHOLD ? 2.4 : 1.5;
+        c.strokeStyle = s.stroke;
+        c.stroke();
+        c.restore();
+      });
+
+      c.restore();
+    }
+
+    // 繪製下方 (C - D) 誤差即時震盪波形圖
+    function drawWaveform() {
+      const c = waveCtx;
+      c.clearRect(0, 0, wavePxW, wavePxH);
+
+      // 背景與中線 (誤差 = 0)
+      const midY = wavePxH / 2;
+      c.strokeStyle = '#1e293b';
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(0, wavePxH * 0.25); c.lineTo(wavePxW, wavePxH * 0.25);
+      c.moveTo(0, wavePxH * 0.75); c.lineTo(wavePxW, wavePxH * 0.75);
+      c.stroke();
+
+      c.strokeStyle = '#475569';
+      c.setLineDash([4, 4]);
+      c.beginPath();
+      c.moveTo(0, midY);
+      c.lineTo(wavePxW, midY);
+      c.stroke();
+      c.setLineDash([]);
+
+      // 刻度文字
+      c.fillStyle = '#64748b';
+      c.font = '700 10px Inter, monospace';
+      c.fillText('+70 (偏左)', 6, 12);
+      c.fillText('0 (正中央)', 6, midY - 4);
+      c.fillText('-70 (偏右)', 6, wavePxH - 5);
+
+      const hist = state.errorHistory;
+      if (hist.length < 2) return;
+
+      c.lineWidth = 2.2;
+      const stepX = wavePxW / 220;
+      for (let i = 1; i < hist.length; i++) {
+        const x0 = (i - 1) * stepX;
+        const x1 = i * stepX;
+        const y0 = midY - (hist[i - 1].diff / 75) * (midY - 8);
+        const y1 = midY - (hist[i].diff / 75) * (midY - 8);
+
+        c.beginPath();
+        c.moveTo(x0, y0);
+        c.lineTo(x1, y1);
+        if (hist[i].mode === 'LEFT_E') c.strokeStyle = '#f43f5e';
+        else if (hist[i].mode === 'RIGHT_F') c.strokeStyle = '#c084fc';
+        else c.strokeStyle = state.useD ? '#38bdf8' : '#4ade80';
+        c.stroke();
+      }
+    }
+
+    // =========================================================================
+    // 7. 畫布滑鼠／觸控互動（自主拖曳黑線節點、點擊插點、拖曳起點旗幟）
+    // =========================================================================
+    function getPointerCm(evt) {
+      const rect = fieldCanvas.getBoundingClientRect();
+      const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+      const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+      return {
+        x: ((clientX - rect.left) / rect.width) * FIELD_W_CM,
+        y: ((clientY - rect.top) / rect.height) * FIELD_H_CM
+      };
+    }
+
+    function onPointerDown(evt) {
+      if (!state.editMode) return;
+      const pt = getPointerCm(evt);
+
+      // 1. 檢查是否點到起點旗幟 S
+      const sp = getStartPose();
+      if (Math.hypot(pt.x - sp.flagX, pt.y - sp.flagY) < 3.2) {
+        state.draggingStartFlag = true;
+        evt.preventDefault();
+        return;
+      }
+
+      // 2. 檢查是否點到現有控制節點
+      let hitIdx = -1;
+      let minDist = 3.2; // cm 點選感應半徑
+      state.nodes.forEach((n, idx) => {
+        const d = Math.hypot(pt.x - n.x, pt.y - n.y);
+        if (d < minDist) {
+          minDist = d;
+          hitIdx = idx;
+        }
+      });
+
+      if (hitIdx !== -1) {
+        state.selectedNodeIdx = hitIdx;
+        state.draggingNodeIdx = hitIdx;
+        syncTerrainControlsUI();
+        evt.preventDefault();
+        return;
+      }
+
+      // 3. 若點擊在黑線上 (距離 < 2.0 cm) 且節點數 < 24，直接插入新控制節點並開始拖曳！
+      if (state.nodes.length < 24) {
+        let nearestSample = null;
+        let bestD = 2.0;
+        for (let i = 0; i < state.splineSamples.length; i += 2) {
+          const s = state.splineSamples[i];
+          const d = Math.hypot(pt.x - s.x, pt.y - s.y);
+          if (d < bestD) {
+            bestD = d;
+            nearestSample = s;
+          }
+        }
+        if (nearestSample) {
+          const insertAt = nearestSample.segIdx + 1;
+          state.nodes.splice(insertAt, 0, {
+            x: Math.round(pt.x * 10) / 10,
+            y: Math.round(pt.y * 10) / 10
+          });
+          state.selectedNodeIdx = insertAt;
+          state.draggingNodeIdx = insertAt;
+          rebuildSpline();
+          resetRobotToStart(false);
+          syncTerrainControlsUI();
+          evt.preventDefault();
+        }
+      }
+    }
+
+    function onPointerMove(evt) {
+      if (!state.editMode) return;
+      if (state.draggingNodeIdx === -1 && !state.draggingStartFlag) return;
+      evt.preventDefault();
+
+      const pt = getPointerCm(evt);
+      const clampedX = Math.max(6, Math.min(FIELD_W_CM - 6, pt.x));
+      const clampedY = Math.max(6, Math.min(FIELD_H_CM - 6, pt.y));
+
+      if (state.draggingStartFlag) {
+        // 尋找曲線離滑鼠最近的取樣點更新起點比例
+        let bestIdx = 0;
+        let bestD2 = Infinity;
+        state.splineSamples.forEach((s, idx) => {
+          const d2 = (clampedX - s.x) ** 2 + (clampedY - s.y) ** 2;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestIdx = idx;
+          }
+        });
+        state.startArcRatio = bestIdx / state.splineSamples.length;
+        resetRobotToStart(false);
+        return;
+      }
+
+      if (state.draggingNodeIdx !== -1) {
+        state.nodes[state.draggingNodeIdx].x = clampedX;
+        state.nodes[state.draggingNodeIdx].y = clampedY;
+        rebuildSpline();
+        resetRobotToStart(false);
+      }
+    }
+
+    function onPointerUp() {
+      state.draggingNodeIdx = -1;
+      state.draggingStartFlag = false;
+    }
+
+    fieldCanvas.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+
+    fieldCanvas.addEventListener('touchstart', onPointerDown, { passive: false });
+    window.addEventListener('touchmove', onPointerMove, { passive: false });
+    window.addEventListener('touchend', onPointerUp);
+
+    // =========================================================================
+    // 8. DOM 介面綁定與狀態同步
+    // =========================================================================
+    const phaseBadge = document.getElementById('phaseBadge');
+    const topConfirmBtn = document.getElementById('topConfirmBtn');
+    const lockTerrainBtn = document.getElementById('lockTerrainBtn');
+    const editHintBanner = document.getElementById('editHintBanner');
+    const terrainToolsBox = document.getElementById('terrainToolsBox');
+    const selectedNodeLabel = document.getElementById('selectedNodeLabel');
+
+    const topRunBtn = document.getElementById('topRunBtn');
+    const topRunIcon = document.getElementById('topRunIcon');
+    const topRunText = document.getElementById('topRunText');
+    const topResetBtn = document.getElementById('topResetBtn');
+
+    const runPauseBtn = document.getElementById('runPauseBtn');
+    const runPauseIcon = document.getElementById('runPauseIcon');
+    const runPauseText = document.getElementById('runPauseText');
+    const resetSimBtn = document.getElementById('resetSimBtn');
+
+    const speedNum = document.getElementById('speedNum');
+    const speedRange = document.getElementById('speedRange');
+    const pNum = document.getElementById('pNum');
+    const pRange = document.getElementById('pRange');
+    const dNum = document.getElementById('dNum');
+    const dRange = document.getElementById('dRange');
+    const dControlWrap = document.getElementById('dControlWrap');
+    const dLockTag = document.getElementById('dLockTag');
+
+    function setTerrainConfirmed(confirmed) {
+      state.editMode = !confirmed;
+      if (!confirmed) {
+        // 切回編輯地形時自動暫停模擬
+        setRunning(false);
+      }
+
+      if (confirmed) {
+        phaseBadge.textContent = '✓ 地形已鎖定（可執行循線測試）';
+        phaseBadge.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300';
+        topConfirmBtn.textContent = '✎ 重新編輯地形';
+        topConfirmBtn.className = 'px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-extrabold shadow-sm transition cursor-pointer';
+        lockTerrainBtn.textContent = '✎ 重新編輯地形';
+        lockTerrainBtn.className = 'px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold transition cursor-pointer shadow-sm';
+        editHintBanner.classList.add('hidden');
+      } else {
+        phaseBadge.textContent = '✎ 地形編輯中（可拖曳節點）';
+        phaseBadge.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800 border border-amber-300';
+        topConfirmBtn.textContent = '✓ 確認地形（開始測試）';
+        topConfirmBtn.className = 'px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow-sm transition cursor-pointer';
+        lockTerrainBtn.textContent = '✓ 確認地形';
+        lockTerrainBtn.className = 'px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition cursor-pointer shadow-sm';
+        editHintBanner.classList.remove('hidden');
+      }
+    }
+
+    function setRunning(run) {
+      if (run && state.editMode) {
+        // 按下開始循線時，自動幫使用者確認並鎖定地形
+        setTerrainConfirmed(true);
+      }
+      state.running = run;
+      topRunIcon.textContent = run ? '⏸' : '▶';
+      topRunText.textContent = run ? '暫停' : '開始循線';
+      runPauseIcon.textContent = run ? '⏸' : '▶';
+      runPauseText.textContent = run ? '暫停模擬' : '開始循線模擬';
+
+      const runClassActive = 'bg-amber-500 hover:bg-amber-600';
+      const runClassIdle = 'bg-blue-600 hover:bg-blue-700';
+      topRunBtn.className = `px-4 py-1.5 rounded-xl ${run ? runClassActive : runClassIdle} text-white text-xs sm:text-sm font-extrabold shadow-sm transition cursor-pointer flex items-center gap-1`;
+      runPauseBtn.className = `col-span-2 py-2.5 px-3 rounded-xl ${run ? runClassActive : runClassIdle} text-white font-extrabold text-sm shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5`;
+      syncAllReadouts();
+    }
+
+    function loadPresetTrack(name) {
+      const preset = TRACK_PRESETS[name] || TRACK_PRESETS.mixed;
+      state.nodes = preset.nodes.map(p => ({ x: p.x, y: p.y }));
+      state.selectedNodeIdx = 0;
+      state.startArcRatio = 0.05;
+      state.ghostTrail = [];
+      rebuildSpline();
+      setRunning(false);
+      resetRobotToStart(false);
+      syncTerrainControlsUI();
+    }
+
+    function syncTerrainControlsUI() {
+      selectedNodeLabel.textContent = `已選節點：#${state.selectedNodeIdx + 1}（共 ${state.nodes.length} 點）`;
+    }
+
+    // 更新儀表與積木即時預覽
+    function syncAllReadouts() {
+      const r = state.robot;
+
+      // 計時器與防爆次數
+      document.getElementById('timerReadout').textContent = `⏱ ${state.elapsedTime.toFixed(2)} s`;
+      document.getElementById('rescueCountReadout').textContent = `防爆觸發：${r.rescueCount} 次`;
+
+      // 四顆感測器數值與長條圖
+      document.getElementById('valE').textContent = r.sE;
+      document.getElementById('valC').textContent = r.sC;
+      document.getElementById('valD').textContent = r.sD;
+      document.getElementById('valF').textContent = r.sF;
+      document.getElementById('barE').style.height = `${r.sE}%`;
+      document.getElementById('barC').style.height = `${r.sC}%`;
+      document.getElementById('barD').style.height = `${r.sD}%`;
+      document.getElementById('barF').style.height = `${r.sF}%`;
+
+      document.getElementById('sensorCardE').style.opacity = state.sensorCount === 4 ? '1' : '0.4';
+      document.getElementById('sensorCardF').style.opacity = state.sensorCount === 4 ? '1' : '0.4';
+
+      // 狀態膠囊
+      const pill = document.getElementById('statusModePill');
+      if (!state.running && state.elapsedTime === 0) {
+        pill.textContent = '起點待機中';
+        pill.className = 'text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700';
+      } else if (r.rescueState === 'LEFT_E') {
+        pill.textContent = '🔴 E 左外防爆鎖定左拉中！';
+        pill.className = 'text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700';
+      } else if (r.rescueState === 'RIGHT_F') {
+        pill.textContent = '🟣 F 右外防爆鎖定右拉中！';
+        pill.className = 'text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800';
+      } else {
+        pill.textContent = state.useD ? '🟢 PD 穩定循線中' : '🟢 純 P 比例循線中';
+        pill.className = 'text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+      }
+
+      // 積木算式即時文字
+      const subTitle = `${state.sensorCount === 4 ? '四顏感防爆' : '二顏感'} ${state.useD ? 'PD' : '純 P'} 循跡`;
+      document.getElementById('activeSubName').textContent = subTitle;
+      document.getElementById('liveDiffVal').textContent = r.diff;
+      document.getElementById('liveFormulaText').textContent = state.useD
+        ? `差值×${state.kP} + (差值−上次)×${state.kD}`
+        : `差值×${state.kP}`;
+      document.getElementById('liveCorrVal').textContent = r.correction.toFixed(1);
+      document.getElementById('liveMotorA').textContent = `左 ${Math.round(r.motorA)}%`;
+      document.getElementById('liveMotorB').textContent = `右 ${Math.round(r.motorB)}%`;
+    }
+
+    // --- 綁定步驟 1 按鈕 ---
+    topConfirmBtn.addEventListener('click', () => setTerrainConfirmed(state.editMode));
+    lockTerrainBtn.addEventListener('click', () => setTerrainConfirmed(state.editMode));
+
+    document.querySelectorAll('.track-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.track-preset-btn').forEach(b => {
+          b.className = 'track-preset-btn px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold text-left hover:bg-slate-100 transition cursor-pointer';
+        });
+        btn.className = 'track-preset-btn px-2.5 py-1.5 rounded-xl border border-blue-300 bg-blue-50 text-blue-800 text-xs font-bold text-left hover:bg-blue-100 transition cursor-pointer';
+        setTerrainConfirmed(false);
+        loadPresetTrack(btn.dataset.preset);
+      });
+    });
+
+    document.getElementById('addNodeBtn').addEventListener('click', () => {
+      if (!state.editMode) setTerrainConfirmed(false);
+      if (state.nodes.length >= 24) return;
+      const i = state.selectedNodeIdx;
+      const next = (i + 1) % state.nodes.length;
+      const midX = (state.nodes[i].x + state.nodes[next].x) / 2;
+      const midY = (state.nodes[i].y + state.nodes[next].y) / 2;
+      state.nodes.splice(i + 1, 0, { x: midX, y: midY });
+      state.selectedNodeIdx = i + 1;
+      rebuildSpline();
+      resetRobotToStart(false);
+      syncTerrainControlsUI();
+    });
+
+    document.getElementById('delNodeBtn').addEventListener('click', () => {
+      if (!state.editMode) setTerrainConfirmed(false);
+      if (state.nodes.length <= 4) return; // 封閉曲線最少保留 4 點
+      state.nodes.splice(state.selectedNodeIdx, 1);
+      state.selectedNodeIdx = Math.max(0, state.selectedNodeIdx - 1);
+      rebuildSpline();
+      resetRobotToStart(false);
+      syncTerrainControlsUI();
+    });
+
+    const startOffsetSlider = document.getElementById('startOffsetSlider');
+    const startAngleSlider = document.getElementById('startAngleSlider');
+    startOffsetSlider.addEventListener('input', () => {
+      state.startLateralOffsetCm = parseFloat(startOffsetSlider.value);
+      document.getElementById('startOffsetVal').textContent = `${state.startLateralOffsetCm.toFixed(1)} cm`;
+      if (!state.running) resetRobotToStart(false);
+    });
+    startAngleSlider.addEventListener('input', () => {
+      state.startHeadingOffsetDeg = parseInt(startAngleSlider.value, 10);
+      document.getElementById('startAngleVal').textContent = `${state.startHeadingOffsetDeg}°`;
+      if (!state.running) resetRobotToStart(false);
+    });
+
+    // --- 綁定步驟 2 顏感切換 ---
+    const sensor2Btn = document.getElementById('sensor2Btn');
+    const sensor4Btn = document.getElementById('sensor4Btn');
+    const antiRunoffBox = document.getElementById('antiRunoffBox');
+
+    sensor2Btn.addEventListener('click', () => {
+      state.sensorCount = 2;
+      state.robot.rescueState = 'NONE';
+      sensor2Btn.className = 'p-2.5 rounded-xl border-2 border-blue-600 bg-blue-50 text-blue-800 text-left cursor-pointer transition';
+      sensor4Btn.className = 'p-2.5 rounded-xl border-2 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left cursor-pointer transition';
+      antiRunoffBox.classList.add('hidden');
+      syncAllReadouts();
+    });
+
+    sensor4Btn.addEventListener('click', () => {
+      state.sensorCount = 4;
+      sensor4Btn.className = 'p-2.5 rounded-xl border-2 border-purple-600 bg-purple-50 text-purple-900 text-left cursor-pointer transition';
+      sensor2Btn.className = 'p-2.5 rounded-xl border-2 border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-left cursor-pointer transition';
+      antiRunoffBox.classList.remove('hidden');
+      syncAllReadouts();
+    });
+
+    document.getElementById('rescueStyleSelect').addEventListener('change', (e) => {
+      const parts = e.target.value.split(',').map(Number);
+      state.rescueInnerPower = parts[0];
+      state.rescueOuterPower = parts[1];
+    });
+
+    // --- 綁定步驟 3 P / PD 與自由數值輸入 ---
+    const ctrlPBtn = document.getElementById('ctrlPBtn');
+    const ctrlPDBtn = document.getElementById('ctrlPDBtn');
+
+    function setControlModePD(enableD) {
+      state.useD = enableD;
+      if (enableD) {
+        state.kD = state.savedKD > 0 ? state.savedKD : 2.2;
+        dNum.disabled = false;
+        dRange.disabled = false;
+        dNum.value = state.kD;
+        dRange.value = Math.min(8, state.kD);
+        dControlWrap.classList.remove('opacity-50');
+        dLockTag.classList.add('hidden');
+        ctrlPDBtn.className = 'px-3 py-1 rounded-lg text-xs font-extrabold bg-white text-blue-700 shadow-sm cursor-pointer transition';
+        ctrlPBtn.className = 'px-3 py-1 rounded-lg text-xs font-extrabold text-slate-600 hover:text-slate-900 cursor-pointer transition';
+      } else {
+        if (state.kD > 0) state.savedKD = state.kD;
+        state.kD = 0;
+        dNum.value = 0;
+        dRange.value = 0;
+        dNum.disabled = true;
+        dRange.disabled = true;
+        dControlWrap.classList.add('opacity-50');
+        dLockTag.classList.remove('hidden');
+        ctrlPBtn.className = 'px-3 py-1 rounded-lg text-xs font-extrabold bg-white text-blue-700 shadow-sm cursor-pointer transition';
+        ctrlPDBtn.className = 'px-3 py-1 rounded-lg text-xs font-extrabold text-slate-600 hover:text-slate-900 cursor-pointer transition';
+      }
+      updateRobotSensorsOnly();
+      syncAllReadouts();
+    }
+
+    ctrlPBtn.addEventListener('click', () => setControlModePD(false));
+    ctrlPDBtn.addEventListener('click', () => setControlModePD(true));
+
+    // 自由輸入雙向綁定：速度、P、D
+    function bindNumberAndRange(numEl, rangeEl, minVal, maxVal, onUpdate) {
+      numEl.addEventListener('input', () => {
+        if (numEl.value === '' || numEl.value === '-') return;
+        const v = Math.max(minVal, Math.min(maxVal, parseFloat(numEl.value) || 0));
+        rangeEl.value = v;
+        onUpdate(v);
+      });
+      numEl.addEventListener('blur', () => {
+        const v = Math.max(minVal, Math.min(maxVal, parseFloat(numEl.value) || 0));
+        numEl.value = v;
+        rangeEl.value = v;
+        onUpdate(v);
+      });
+      rangeEl.addEventListener('input', () => {
+        const v = parseFloat(rangeEl.value);
+        numEl.value = v;
+        onUpdate(v);
+      });
+    }
+
+    bindNumberAndRange(speedNum, speedRange, 0, 100, (v) => {
+      state.baseSpeed = v;
+      syncAllReadouts();
+    });
+
+    bindNumberAndRange(pNum, pRange, 0, 10, (v) => {
+      state.kP = v;
+      updateRobotSensorsOnly();
+      syncAllReadouts();
+    });
+
+    bindNumberAndRange(dNum, dRange, 0, 20, (v) => {
+      state.kD = v;
+      if (v > 0) state.savedKD = v;
+      updateRobotSensorsOnly();
+      syncAllReadouts();
+    });
+
+    // --- 綁定步驟 4 執行、重跑與軌跡比較 ---
+    topRunBtn.addEventListener('click', () => setRunning(!state.running));
+    runPauseBtn.addEventListener('click', () => setRunning(!state.running));
+
+    topResetBtn.addEventListener('click', () => {
+      setRunning(false);
+      resetRobotToStart(true);
+    });
+    resetSimBtn.addEventListener('click', () => {
+      setRunning(false);
+      resetRobotToStart(true);
+    });
+
+    document.getElementById('keepGhostToggle').addEventListener('change', (e) => {
+      state.keepGhost = e.target.checked;
+      if (!state.keepGhost) state.ghostTrail = [];
+    });
+
+    document.getElementById('clearTrailsBtn').addEventListener('click', () => {
+      state.trail = [{ x: state.robot.x, y: state.robot.y, mode: 'NONE' }];
+      state.ghostTrail = [];
+      state.errorHistory = [];
+    });
+
+    document.querySelectorAll('.sim-rate-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.simRate = parseFloat(btn.dataset.simrate);
+        document.querySelectorAll('.sim-rate-btn').forEach(b => {
+          b.className = 'sim-rate-btn px-2 py-0.5 rounded bg-white border border-slate-300 font-bold text-slate-600 cursor-pointer';
+        });
+        btn.className = 'sim-rate-btn px-2 py-0.5 rounded bg-blue-600 text-white font-bold cursor-pointer';
+      });
+    });
+
+    // =========================================================================
+    // 9. 主動畫迴圈 (固定物理步長 60Hz，確保不同螢幕更新率下 PID 微分一致)
+    // =========================================================================
+    let lastFrameTime = 0;
+    let uiSyncCounter = 0;
+
+    function mainLoop(timestamp) {
+      if (!lastFrameTime) lastFrameTime = timestamp;
+      const frameDt = Math.min((timestamp - lastFrameTime) / 1000, 0.06);
+      lastFrameTime = timestamp;
+
+      if (state.running) {
+        state.physAccum += frameDt * state.simRate;
+        let safetySteps = 0;
+        while (state.physAccum >= CTRL_STEP_SEC && safetySteps < 10) {
+          stepSimulation(CTRL_STEP_SEC);
+          state.physAccum -= CTRL_STEP_SEC;
+          safetySteps++;
+        }
+        uiSyncCounter++;
+        if (uiSyncCounter % 2 === 0) {
+          syncAllReadouts();
+        }
+      }
+
+      drawField();
+      drawWaveform();
+      requestAnimationFrame(mainLoop);
+    }
+
+    // 初始化啟動
+    window.addEventListener('DOMContentLoaded', () => {
+      resizeCanvases();
+      loadPresetTrack('mixed');
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
