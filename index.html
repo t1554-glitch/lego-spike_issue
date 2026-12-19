@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEGO SPIKE 45678 教學與模擬工具入口</title>
+  <style>
+    :root {
+      --bg: #f3f6fb;
+      --card: #ffffff;
+      --border: #dce4f0;
+      --text: #162032;
+      --muted: #5a6a85;
+      --spike-blue: #0077d4;
+      --spike-cyan: #00a8c6;
+      --shadow: 0 12px 30px rgba(15, 35, 70, 0.08);
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.6; min-height: 100vh;
+      display: flex; flex-direction: column;
+    }
+    header {
+      background: linear-gradient(120deg, #0b5ed7 0%, #00a8c6 100%);
+      color: #fff; padding: 36px 24px;
+    }
+    .header-inner, main, footer { max-width: 1040px; width: 100%; margin: 0 auto; }
+    .badge {
+      display: inline-block; background: rgba(255,255,255,0.2);
+      border: 1px solid rgba(255,255,255,0.35); padding: 4px 12px;
+      border-radius: 999px; font-size: 0.82rem; font-weight: 700; margin-bottom: 12px;
+    }
+    header h1 { font-size: 1.85rem; font-weight: 800; margin-bottom: 8px; }
+    main { padding: 28px 20px 48px; flex: 1; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 20px; }
+    .tool-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 22px; box-shadow: var(--shadow); display: flex; flex-direction: column;
+      justify-content: space-between; gap: 18px; text-decoration: none; color: inherit;
+    }
+    .tool-card:hover:not(.disabled) { transform: translateY(-4px); border-color: #9ec0ea; }
+    .cta {
+      display: block; text-align: center; padding: 11px 14px; border-radius: 12px;
+      font-weight: 800; background: var(--spike-blue); color: #fff;
+    }
+    .tool-card.disabled { opacity: 0.72; border-style: dashed; }
+    .tool-card.disabled .cta { background: #e2e8f0; color: #64748b; }
+    footer { padding: 0 20px 28px; font-size: 0.85rem; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="badge">LEGO Education SPIKE Prime 45678</div>
+      <h1>機器人教學與模擬工具入口</h1>
+      <p>集中管理課堂互動模擬器與競賽輔助工具，點選下方卡片即可進入。</p>
+    </div>
+  </header>
+  <main>
+    <div class="grid">
+      <a class="tool-card" href="https://t1554-glitch.github.io/lego-spike_issue/motor-simu.html">
+        <div>
+          <h3>差速馬達轉動模擬器</h3>
+          <p>輸入兩側馬達數值，即時觀察定點旋轉、真實軌跡與「B 輪乘 -1」原始功率換算。</p>
+        </div>
+        <div class="cta">開啟模擬器 →</div>
+      </a>
+      <div class="tool-card disabled" aria-disabled="true">
+        <div>
+          <h3>更多教學工具即將加入</h3>
+          <p>之後若新增 PD 調參計算器或圈數換算工具，可在此補上連結。</p>
+        </div>
+        <div class="cta">尚未開放</div>
+      </div>
+    </div>
+  </main>
+  <footer>
+    <span>Repository: lego-spike_issue（GitHub Pages）</span>
+    <span>入口檔名：index.html</span>
+  </footer>
+</body>
+</html>
